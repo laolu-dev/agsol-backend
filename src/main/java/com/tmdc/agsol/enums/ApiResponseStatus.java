@@ -1,6 +1,8 @@
 package com.tmdc.agsol.enums;
 
 public enum ApiResponseStatus {
-    success, failure;
+    SUCCESS,
+    ERROR,
+    FAIL
 }
 

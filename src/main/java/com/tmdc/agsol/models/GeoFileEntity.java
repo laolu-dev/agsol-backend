@@ -1,0 +1,35 @@
+package com.tmdc.agsol.models;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+@Table(name = "geo_files")
+public class GeoFileEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "farm_id", nullable = false)
+    private FarmEntity farm;
+
+    private String filename;
+
+    private String fileType;
+
+    @Lob
+    @Column(length = 100000000)
+    private byte[] fileContent;
+
+    private LocalDateTime uploadedAt;
+}
