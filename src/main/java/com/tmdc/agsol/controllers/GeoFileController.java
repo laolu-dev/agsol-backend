@@ -1,5 +1,6 @@
 package com.tmdc.agsol.controllers;
 
+import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.models.GeoFileEntity;
 import com.tmdc.agsol.services.GeoFileService;
 import org.springframework.http.HttpHeaders;
@@ -21,33 +22,61 @@ public class GeoFileController {
     }
 
     @PostMapping("/upload")
-    public ResponseEntity<String> uploadFile(
+    public ResponseEntity<ApiResponse<GeoFileEntity>> uploadFile(
             @PathVariable Long farmId,
             @RequestParam("file") MultipartFile file) {
         try {
             GeoFileEntity savedFile = geoFileService.uploadFile(farmId, file);
-            return ResponseEntity.ok("File uploaded successfully. ID: " + savedFile.getId());
+            return ResponseEntity.ok(ApiResponse.success("File uploaded successfully", savedFile));
         } catch (IOException e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Failed to upload file: " + e.getMessage());
+                    .body(ApiResponse.error("Failed to upload file", e.getMessage()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error("Farm not found", e.getMessage()));
         }
     }
 
     @GetMapping
-    public ResponseEntity<List<GeoFileEntity>> getFilesByFarm(@PathVariable Long farmId) {
-        return ResponseEntity.ok(geoFileService.getFilesByFarm(farmId));
+    public ResponseEntity<ApiResponse<List<GeoFileEntity>>> getFilesByFarm(@PathVariable Long farmId) {
+        List<GeoFileEntity> files = geoFileService.getFilesByFarm(farmId);
+        return ResponseEntity.ok(ApiResponse.success("Files retrieved successfully", files));
     }
 
-    @GetMapping("/{fileId}/download")
-    public ResponseEntity<byte[]> downloadFile(
-            @PathVariable Long farmId,
-            @PathVariable Long fileId) {
-        return geoFileService.getFile(fileId)
-                .map(file -> ResponseEntity.ok()
-                        .header(HttpHeaders.CONTENT_DISPOSITION,
-                                "attachment; filename=\"" + file.getFilename() + "\"")
-                        .header(HttpHeaders.CONTENT_TYPE, "application/octet-stream")
-                        .body(file.getFileContent()))
-                .orElse(ResponseEntity.notFound().build());
-    }
+//    @GetMapping("/{fileId}")
+//    public ResponseEntity<ApiResponse<GeoFileEntity>> getFile(
+//            @PathVariable Long farmId,
+//            @PathVariable Long fileId) {
+//        return geoFileService.getFile(fileId)
+//                .map(file -> ResponseEntity.ok(ApiResponse.success("File retrieved successfully", file)))
+//                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND)
+//                        .body(ApiResponse.error("File not found")));
+//    }
+
+//    @GetMapping("/{fileId}/download")
+//    public ResponseEntity<?> downloadFile(
+//            @PathVariable Long farmId,
+//            @PathVariable Long fileId) {
+//        return geoFileService.getFile(fileId)
+//                .map(file -> ResponseEntity.ok()
+//                        .header(HttpHeaders.CONTENT_DISPOSITION,
+//                                "attachment; filename=\"" + file.getFilename() + "\"")
+//                        .header(HttpHeaders.CONTENT_TYPE, "application/octet-stream")
+//                        .body(file.getFileContent()))
+//                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND)
+//                        .body(ApiResponse.error("File not found")));
+//    }
+//
+//    @DeleteMapping("/{fileId}")
+//    public ResponseEntity<ApiResponse<Void>> deleteFile(
+//            @PathVariable Long farmId,
+//            @PathVariable Long fileId) {
+//        try {
+//            geoFileService.deleteFile(fileId);
+//            return ResponseEntity.ok(ApiResponse.success("File deleted successfully"));
+//        } catch (Exception e) {
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+//                    .body(ApiResponse.error("Failed to delete file", e.getMessage()));
+//        }
+//    }
 }

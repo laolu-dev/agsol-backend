@@ -1,11 +1,12 @@
 package com.tmdc.agsol.models;
 
+import com.tmdc.agsol.enums.OtpType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.springframework.data.annotation.Id;
+
 
 import java.time.LocalDateTime;
 

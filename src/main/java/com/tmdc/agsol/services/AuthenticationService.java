@@ -1,45 +1,23 @@
 package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.dtos.ApiResponse;
+import com.tmdc.agsol.enums.OtpType;
 import com.tmdc.agsol.models.MyUserEntity;
+import com.tmdc.agsol.models.OtpEntity;
+import com.tmdc.agsol.records.LoginRequest;
+import com.tmdc.agsol.records.SignUpRequest;
+import com.tmdc.agsol.records.VerifyEmailRequest;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
 import com.tmdc.agsol.repositories.OtpRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-//@Service
-//public class AuthenticationService {
-//    final AuthenticationRepository repository;
-//
-//    public AuthenticationService(AuthenticationRepository repository) {
-//        this.repository = repository;
-//    }
-//
-//    public ApiResponse<MyUserEntity> createAccount(CreateAccountRequest request) {
-//        ApiResponse<MyUserEntity> response = new ApiResponse<>();
-//
-//        if (repository.findByEmail(request.email()) != null) {
-//            response.setError("Email already registered");
-//            response.setStatus(ApiResponseStatus.failure);
-//            return response;
-//        }
-//
-//        MyUserEntity user = MyUserEntity.builder()
-//                .firstName(request.firstName())
-//                .surname(request.surname())
-//                .email(request.email())
-//                .build();
-//
-//
-//        MyUserEntity savedUser = repository.save(user);
-//        response.setData(savedUser);
-//        response.setMessage("Account created successfully");
-//        response.setStatus(ApiResponseStatus.success);
-//        return response;
-//    }
-//}
-//
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
 
 @Service
 public class AuthenticationService {
@@ -57,69 +35,69 @@ public class AuthenticationService {
 
     // Sign Up
     @Transactional
-    public ApiResponse signUp(SignUpRequest request) {
+    public ApiResponse<MyUserEntity> signUp(SignUpRequest request) {
         // Check if user already exists
-        if (userRepository.existsByEmail(request.getEmail())) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("User with this email already exists")
-                    .build();
+        if (repository.existsByEmail(request.email())) {
+            return ApiResponse.fail("User with this email already exists");
         }
 
         // Create new user
         MyUserEntity user = MyUserEntity.builder()
-                .firstName(request.getFirstName())
-                .surname(request.getSurname())
-                .email(request.getEmail())
+                .firstName(request.firstName())
+                .surname(request.surname())
+                .email(request.email())
                 .emailVerified(false)
                 .active(true)
                 .build();
 
-        userRepository.save(user);
+        repository.save(user);
 
         // Generate and send OTP
         String otpCode = generateOTP();
         OtpEntity otp = OtpEntity.builder()
-                .email(request.getEmail())
+                .email(request.email())
                 .otpCode(otpCode)
                 .otpType(OtpType.EMAIL_VERIFICATION)
                 .verified(false)
                 .build();
 
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.getEmail(), otpCode, OtpType.EMAIL_VERIFICATION);
+        emailService.sendOtpEmail(request.email(), otpCode, OtpType.EMAIL_VERIFICATION);
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("User registered successfully. Please check your email for verification code.")
-                .data(user)
-                .build();
+        return ApiResponse.success(
+                "User registered successfully. Please check your email for verification code.",
+                user
+        );
     }
+
 
     // Verify Email
     @Transactional
-    public ApiResponse verifyEmail(VerifyEmailRequest request) {
+    public ApiResponse<MyUserEntity> verifyEmail(VerifyEmailRequest request) {
         // Find user
-        MyUserEntity user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        Optional<MyUserEntity> userOptional = repository.findByEmail(request.email());
+        if (userOptional.isEmpty()) {
+            return ApiResponse.error("User not found");
+        }
+
+        MyUserEntity user = userOptional.get();
 
         if (user.isEmailVerified()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("Email already verified")
-                    .build();
+            return ApiResponse.fail("Email already verified");
         }
 
         // Verify OTP
-        OtpEntity otp = otpRepository.findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
-                        request.getEmail(), request.getOtpCode(), OtpType.EMAIL_VERIFICATION)
-                .orElseThrow(() -> new RuntimeException("Invalid OTP code"));
+        Optional<OtpEntity> otpOptional = otpRepository.findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
+                request.email(), request.otpCode(), OtpType.EMAIL_VERIFICATION);
+
+        if (otpOptional.isEmpty()) {
+            return ApiResponse.error("Invalid OTP code");
+        }
+
+        OtpEntity otp = otpOptional.get();
 
         if (otp.isExpired()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("OTP code has expired. Please request a new one.")
-                    .build();
+            return ApiResponse.fail("OTP code has expired. Please request a new one.");
         }
 
         // Mark OTP as verified
@@ -130,26 +108,23 @@ public class AuthenticationService {
         // Mark user email as verified
         user.setEmailVerified(true);
         user.setEmailVerifiedAt(LocalDateTime.now());
-        userRepository.save(user);
+        repository.save(user);
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("Email verified successfully. You can now login.")
-                .data(user)
-                .build();
+        return ApiResponse.success("Email verified successfully. You can now login.", user);
     }
 
     // Resend Verification OTP
     @Transactional
-    public ApiResponse resendVerificationOTP(String email) {
-        MyUserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public ApiResponse<Void> resendVerificationOTP(String email) {
+        Optional<MyUserEntity> userOptional = repository.findByEmail(email);
+        if (userOptional.isEmpty()) {
+            return ApiResponse.error("User not found");
+        }
+
+        MyUserEntity user = userOptional.get();
 
         if (user.isEmailVerified()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("Email already verified")
-                    .build();
+            return ApiResponse.fail("Email already verified");
         }
 
         // Delete old OTPs
@@ -169,227 +144,219 @@ public class AuthenticationService {
         otpRepository.save(otp);
         emailService.sendOtpEmail(email, otpCode, OtpType.EMAIL_VERIFICATION);
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("Verification code sent to your email")
-                .build();
+        return ApiResponse.success("Verification code sent to your email");
     }
 
     // Request Login OTP
     @Transactional
-    public ApiResponse requestLoginOTP(LoginRequest request) {
-        MyUserEntity user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public ApiResponse<Void> requestLoginOTP(LoginRequest request) {
+        Optional<MyUserEntity> userOptional = repository.findByEmail(request.email());
+        if (userOptional.isEmpty()) {
+            return ApiResponse.error("User not found");
+        }
+
+        MyUserEntity user = userOptional.get();
 
         if (!user.isEmailVerified()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("Please verify your email first")
-                    .build();
+            return ApiResponse.fail("Please verify your email first");
         }
 
         if (!user.isActive()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("Account is deactivated. Please contact support.")
-                    .build();
+            return ApiResponse.fail("Account is deactivated. Please contact support.");
         }
 
         // Delete old login OTPs
         List<OtpEntity> oldOtps = otpRepository.findByEmailAndOtpTypeAndVerifiedFalse(
-                request.getEmail(), OtpType.LOGIN);
+                request.email(), OtpType.LOGIN);
         otpRepository.deleteAll(oldOtps);
 
         // Generate new OTP
         String otpCode = generateOTP();
         OtpEntity otp = OtpEntity.builder()
-                .email(request.getEmail())
+                .email(request.email())
                 .otpCode(otpCode)
                 .otpType(OtpType.LOGIN)
                 .verified(false)
                 .build();
 
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.getEmail(), otpCode, OtpType.LOGIN);
+        emailService.sendOtpEmail(request.email(), otpCode, OtpType.LOGIN);
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("Login code sent to your email")
-                .build();
+        return ApiResponse.success("Login code sent to your email");
     }
 
     // Verify Login OTP
-    @Transactional
-    public ApiResponse verifyLoginOTP(LoginVerifyRequest request) {
-        MyUserEntity user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+//    @Transactional
+//    public ApiResponse<MyUserEntity> verifyLoginOTP(LoginVerifyRequest request) {
+//        Optional<MyUserEntity> userOptional = repository.findByEmail(request.email());
+//        if (userOptional.isEmpty()) {
+//            return ApiResponse.error("User not found");
+//        }
+//
+//        MyUserEntity user = userOptional.get();
+//
+//        // Verify OTP
+//        Optional<OtpEntity> otpOptional = otpRepository.findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
+//                request.email(), request.otpCode(), OtpType.LOGIN);
+//
+//        if (otpOptional.isEmpty()) {
+//            return ApiResponse.error("Invalid OTP code");
+//        }
+//
+//        OtpEntity otp = otpOptional.get();
+//
+//        if (otp.isExpired()) {
+//            return ApiResponse.fail("OTP code has expired. Please request a new one.");
+//        }
+//
+//        // Mark OTP as verified
+//        otp.setVerified(true);
+//        otp.setVerifiedAt(LocalDateTime.now());
+//        otpRepository.save(otp);
+//
+//        // Update last login time
+//        user.setLastLoginAt(LocalDateTime.now());
+//        repository.save(user);
+//
+//        // TODO: Generate JWT token here if needed
+//
+//        return ApiResponse.success("Login successful", user);
+//    }
 
-        // Verify OTP
-        OtpEntity otp = otpRepository.findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
-                        request.getEmail(), request.getOtpCode(), OtpType.LOGIN)
-                .orElseThrow(() -> new RuntimeException("Invalid OTP code"));
-
-        if (otp.isExpired()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("OTP code has expired. Please request a new one.")
-                    .build();
-        }
-
-        // Mark OTP as verified
-        otp.setVerified(true);
-        otp.setVerifiedAt(LocalDateTime.now());
-        otpRepository.save(otp);
-
-        // Update last login time
-        user.setLastLoginAt(LocalDateTime.now());
-        userRepository.save(user);
-
-        // TODO: Generate JWT token here if needed
-
-        return ApiResponse.builder()
-                .success(true)
-                .message("Login successful")
-                .data(user)
-                .build();
-    }
-
-    // Forgot Password - Request OTP
-    @Transactional
-    public ApiResponse forgotPassword(ForgotPasswordRequest request) {
-        MyUserEntity user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        if (!user.isEmailVerified()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("Please verify your email first")
-                    .build();
-        }
-
-        // Delete old password reset OTPs
-        List<OtpEntity> oldOtps = otpRepository.findByEmailAndOtpTypeAndVerifiedFalse(
-                request.getEmail(), OtpType.PASSWORD_RESET);
-        otpRepository.deleteAll(oldOtps);
-
-        // Generate new OTP
-        String otpCode = generateOTP();
-        OtpEntity otp = OtpEntity.builder()
-                .email(request.getEmail())
-                .otpCode(otpCode)
-                .otpType(OtpType.PASSWORD_RESET)
-                .verified(false)
-                .build();
-
-        otpRepository.save(otp);
-        emailService.sendOtpEmail(request.getEmail(), otpCode, OtpType.PASSWORD_RESET);
-
-        return ApiResponse.builder()
-                .success(true)
-                .message("Password reset code sent to your email")
-                .build();
-    }
+//    // Forgot Password - Request OTP
+//    @Transactional
+//    public ApiResponse<Void> forgotPassword(ForgotPasswordRequest request) {
+//        Optional<MyUserEntity> userOptional = repository.findByEmail(request.email());
+//        if (userOptional.isEmpty()) {
+//            return ApiResponse.error("User not found");
+//        }
+//
+//        MyUserEntity user = userOptional.get();
+//
+//        if (!user.isEmailVerified()) {
+//            return ApiResponse.fail("Please verify your email first");
+//        }
+//
+//        // Delete old password reset OTPs
+//        List<OtpEntity> oldOtps = otpRepository.findByEmailAndOtpTypeAndVerifiedFalse(
+//                request.email(), OtpType.PASSWORD_RESET);
+//        otpRepository.deleteAll(oldOtps);
+//
+//        // Generate new OTP
+//        String otpCode = generateOTP();
+//        OtpEntity otp = OtpEntity.builder()
+//                .email(request.email())
+//                .otpCode(otpCode)
+//                .otpType(OtpType.PASSWORD_RESET)
+//                .verified(false)
+//                .build();
+//
+//        otpRepository.save(otp);
+//        emailService.sendOtpEmail(request.email(), otpCode, OtpType.PASSWORD_RESET);
+//
+//        return ApiResponse.success("Password reset code sent to your email");
+//    }
 
     // Reset Password - Verify OTP
-    @Transactional
-    public ApiResponse resetPassword(ResetPasswordRequest request) {
-        MyUserEntity user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        // Verify OTP
-        OtpEntity otp = otpRepository.findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
-                        request.getEmail(), request.getOtpCode(), OtpType.PASSWORD_RESET)
-                .orElseThrow(() -> new RuntimeException("Invalid OTP code"));
-
-        if (otp.isExpired()) {
-            return ApiResponse.builder()
-                    .success(false)
-                    .message("OTP code has expired. Please request a new one.")
-                    .build();
-        }
-
-        // Mark OTP as verified
-        otp.setVerified(true);
-        otp.setVerifiedAt(LocalDateTime.now());
-        otpRepository.save(otp);
-
-        // Note: Since we're using OTP for login, there's no password to reset
-        // This confirms the user's identity for account recovery
-
-        return ApiResponse.builder()
-                .success(true)
-                .message("Identity verified. You can now login with OTP.")
-                .data(user)
-                .build();
-    }
+//    @Transactional
+//    public ApiResponse<MyUserEntity> resetPassword(ResetPasswordRequest request) {
+//        Optional<MyUserEntity> userOptional = repository.findByEmail(request.email());
+//        if (userOptional.isEmpty()) {
+//            return ApiResponse.error("User not found");
+//        }
+//
+//        MyUserEntity user = userOptional.get();
+//
+//        // Verify OTP
+//        Optional<OtpEntity> otpOptional = otpRepository.findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
+//                request.email(), request.otpCode(), OtpType.PASSWORD_RESET);
+//
+//        if (otpOptional.isEmpty()) {
+//            return ApiResponse.error("Invalid OTP code");
+//        }
+//
+//        OtpEntity otp = otpOptional.get();
+//
+//        if (otp.isExpired()) {
+//            return ApiResponse.fail("OTP code has expired. Please request a new one.");
+//        }
+//
+//        // Mark OTP as verified
+//        otp.setVerified(true);
+//        otp.setVerifiedAt(LocalDateTime.now());
+//        otpRepository.save(otp);
+//
+//        // Note: Since we're using OTP for login, there's no password to reset
+//        // This confirms the user's identity for account recovery
+//
+//        return ApiResponse.success("Identity verified. You can now login with OTP.", user);
+//    }
 
     // Get User Profile
-    public ApiResponse getUserProfile(String email) {
-        MyUserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public ApiResponse<MyUserEntity> getUserProfile(String email) {
+        Optional<MyUserEntity> userOptional = repository.findByEmail(email);
+        if (userOptional.isEmpty()) {
+            return ApiResponse.error("User not found");
+        }
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("User profile retrieved")
-                .data(user)
-                .build();
+        MyUserEntity user = userOptional.get();
+
+        return ApiResponse.success("User profile retrieved", user);
     }
 
     // Update User Profile
     @Transactional
-    public ApiResponse updateUserProfile(String email, SignUpRequest request) {
-        MyUserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public ApiResponse<MyUserEntity> updateUserProfile(String email, SignUpRequest request) {
+        Optional<MyUserEntity> userOptional = repository.findByEmail(email);
+        if (userOptional.isEmpty()) {
+            return ApiResponse.error("User not found");
+        }
 
-        user.setFirstName(request.getFirstName());
-        user.setSurname(request.getSurname());
+        MyUserEntity user = userOptional.get();
+
+        user.setFirstName(request.firstName());
+        user.setSurname(request.surname());
 
         // If email is changed, require re-verification
-        if (!user.getEmail().equals(request.getEmail())) {
-            if (userRepository.existsByEmail(request.getEmail())) {
-                return ApiResponse.builder()
-                        .success(false)
-                        .message("Email already in use")
-                        .build();
+        if (!user.getEmail().equals(request.email())) {
+            if (repository.existsByEmail(request.email())) {
+                return ApiResponse.fail("Email already in use");
             }
-            user.setEmail(request.getEmail());
+            user.setEmail(request.email());
             user.setEmailVerified(false);
 
             // Send verification OTP to new email
             String otpCode = generateOTP();
             OtpEntity otp = OtpEntity.builder()
-                    .email(request.getEmail())
+                    .email(request.email())
                     .otpCode(otpCode)
                     .otpType(OtpType.EMAIL_VERIFICATION)
                     .verified(false)
                     .build();
 
             otpRepository.save(otp);
-            emailService.sendOtpEmail(request.getEmail(), otpCode, OtpType.EMAIL_VERIFICATION);
+            emailService.sendOtpEmail(request.email(), otpCode, OtpType.EMAIL_VERIFICATION);
         }
 
-        userRepository.save(user);
+        repository.save(user);
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("Profile updated successfully")
-                .data(user)
-                .build();
+        return ApiResponse.success("Profile updated successfully", user);
     }
 
     // Deactivate Account
     @Transactional
-    public ApiResponse deactivateAccount(String email) {
-        MyUserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public ApiResponse<Void> deactivateAccount(String email) {
+        Optional<MyUserEntity> userOptional = repository.findByEmail(email);
+        if (userOptional.isEmpty()) {
+            return ApiResponse.error("User not found");
+        }
+
+        MyUserEntity user = userOptional.get();
 
         user.setActive(false);
-        userRepository.save(user);
+        repository.save(user);
 
-        return ApiResponse.builder()
-                .success(true)
-                .message("Account deactivated successfully")
-                .build();
+        return ApiResponse.success("Account deactivated successfully");
     }
 
     // Helper method to generate 6-digit OTP
@@ -398,4 +365,5 @@ public class AuthenticationService {
         int otp = 100000 + random.nextInt(900000);
         return String.valueOf(otp);
     }
+
 }

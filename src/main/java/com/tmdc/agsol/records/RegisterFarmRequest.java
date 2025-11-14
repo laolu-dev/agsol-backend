@@ -3,7 +3,7 @@ package com.tmdc.agsol.records;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-public record FarmRegistrationRequest(
+public record RegisterFarmRequest(
         @NotBlank(message = "Farm name is required")
         @Size(min = 2, max = 100)
         String name,

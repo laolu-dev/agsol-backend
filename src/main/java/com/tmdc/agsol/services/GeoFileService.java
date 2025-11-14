@@ -15,7 +15,6 @@ import java.util.Optional;
 @Service
 public class GeoFileService {
     private final GeoFileRepository geoFileRepository;
-
     private final FarmRepository farmRepository;
 
     public GeoFileService(GeoFileRepository geoFileRepository, FarmRepository farmRepository) {

@@ -36,7 +36,7 @@ public class MyUserEntity {
 
     @NotBlank(message = "Email is mandatory")
     @Email(message = "Email should be valid")
-    @Column(unique = true, nullable = false, length = 255)
+    @Column(unique = true, nullable = false)
     private String email;
     @Column(nullable = false)
     private boolean emailVerified = false;
