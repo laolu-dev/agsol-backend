@@ -21,27 +21,27 @@ public class GeoFileController {
         this.geoFileService = geoFileService;
     }
 
-    @PostMapping("/upload")
-    public ResponseEntity<ApiResponse<GeoFileEntity>> uploadFile(
-            @PathVariable Long farmId,
-            @RequestParam("file") MultipartFile file) {
-        try {
-            GeoFileEntity savedFile = geoFileService.uploadFile(farmId, file);
-            return ResponseEntity.ok(ApiResponse.success("File uploaded successfully", savedFile));
-        } catch (IOException e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error("Failed to upload file", e.getMessage()));
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(ApiResponse.error("Farm not found", e.getMessage()));
-        }
-    }
-
-    @GetMapping
-    public ResponseEntity<ApiResponse<List<GeoFileEntity>>> getFilesByFarm(@PathVariable Long farmId) {
-        List<GeoFileEntity> files = geoFileService.getFilesByFarm(farmId);
-        return ResponseEntity.ok(ApiResponse.success("Files retrieved successfully", files));
-    }
+//    @PostMapping("/upload")
+//    public ResponseEntity<ApiResponse<GeoFileEntity>> uploadFile(
+//            @PathVariable Long farmId,
+//            @RequestParam("file") MultipartFile file) {
+//        try {
+//            GeoFileEntity savedFile = geoFileService.uploadFile(farmId, file);
+//            return ResponseEntity.ok(ApiResponse.success("File uploaded successfully", savedFile));
+//        } catch (IOException e) {
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+//                    .body(ApiResponse.error("Failed to upload file", e.getMessage()));
+//        } catch (RuntimeException e) {
+//            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+//                    .body(ApiResponse.error("Farm not found", e.getMessage()));
+//        }
+//    }
+//
+//    @GetMapping
+//    public ResponseEntity<ApiResponse<List<GeoFileEntity>>> getFilesByFarm(@PathVariable Long farmId) {
+//        List<GeoFileEntity> files = geoFileService.getFilesByFarm(farmId);
+//        return ResponseEntity.ok(ApiResponse.success("Files retrieved successfully", files));
+//    }
 
 //    @GetMapping("/{fileId}")
 //    public ResponseEntity<ApiResponse<GeoFileEntity>> getFile(

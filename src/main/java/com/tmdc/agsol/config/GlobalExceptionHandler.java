@@ -2,6 +2,7 @@ package com.tmdc.agsol.config;
 
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -19,9 +20,21 @@ public class GlobalExceptionHandler {
 //        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
 //    }
 
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ApiResponse<Object>> handleNotFoundException(NotFoundException ex) {
+        final ApiResponse<Object> response = ApiResponse.builder()
+                .status(ApiStatus.ERROR)
+                .message(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(ex.getHttpStatus())
+                .body(response);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGenericException(Exception ex) {
-        ApiResponse<Object> response = ApiResponse.builder()
+        final ApiResponse<Object> response = ApiResponse.builder()
                 .status(ApiStatus.ERROR)
                 .message("An error occurred: " + ex.getMessage())
                 .build();

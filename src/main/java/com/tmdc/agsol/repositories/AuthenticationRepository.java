@@ -1,14 +1,14 @@
 package com.tmdc.agsol.repositories;
 
-import com.tmdc.agsol.models.MyUserEntity;
+import com.tmdc.agsol.models.FarmerEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
 @Repository
-public interface AuthenticationRepository extends JpaRepository<MyUserEntity, Long> {
-    Optional<MyUserEntity> findByEmail(String email);
+public interface AuthenticationRepository extends JpaRepository<FarmerEntity, Long> {
+    Optional<FarmerEntity> findByEmail(String email);
 
     boolean existsByEmail(String email);
 }

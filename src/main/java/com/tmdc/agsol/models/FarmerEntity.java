@@ -15,8 +15,8 @@ import java.util.List;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(name = "FARMER")
-public class MyUserEntity {
+@Table(name = "farmer")
+public class FarmerEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -31,10 +31,10 @@ public class MyUserEntity {
     private String email;
 
     @Column(nullable = false)
-    private boolean hasVerifiedEmail = false;
+    private boolean emailVerified = false;
 
     @Column(nullable = false)
-    private boolean hasEnabledAccount = false;
+    private boolean accountEnabled = false;
 
     @Column(nullable = false)
     private Instant createdAt;

@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(name = "otps")
+@Table(name = "otp_code")
 public class OtpEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

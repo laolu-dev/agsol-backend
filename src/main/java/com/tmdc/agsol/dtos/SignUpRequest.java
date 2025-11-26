@@ -11,6 +11,6 @@ public record SignUpRequest(
         String surname,
 
         @NotBlank(message = "Email is required")
-        @Email(message = "Invalid email format")
+        @Email(message = "Enter a valid Email")
         String email) {
 }

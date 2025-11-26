@@ -1,155 +1,152 @@
 package com.tmdc.agsol.controllers;
 
-import com.tmdc.agsol.dtos.ApiResponse;
-import com.tmdc.agsol.enums.ApiResponseStatus;
-import com.tmdc.agsol.models.MyUserEntity;
-import com.tmdc.agsol.dtos.LoginRequest;
-import com.tmdc.agsol.dtos.SignUpRequest;
-import com.tmdc.agsol.dtos.VerifyEmailRequest;
+import com.tmdc.agsol.dtos.*;
+import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.models.FarmerEntity;
 import com.tmdc.agsol.services.AuthenticationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthenticationController {
-    private AuthenticationService authenticationService;
+    private final AuthenticationService authenticationService;
 
-    @PostMapping("/signup")
-    public ResponseEntity<ApiResponse<MyUserEntity>> signUp(@Valid @RequestBody SignUpRequest request) {
-        try {
-            ApiResponse<MyUserEntity> response = authenticationService.signUp(request);
-            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-                    ? HttpStatus.OK
-                    : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error("An error occurred during signup", e.getMessage()));
-        }
+    public AuthenticationController(AuthenticationService authenticationService) {
+        this.authenticationService = authenticationService;
+    }
+
+    @PostMapping("/sign-up")
+    public ResponseEntity<ApiResponse<FarmerEntity>> signUp(@Valid @RequestBody SignUpRequest request) {
+        FarmerEntity user = authenticationService.signUp(request);
+
+        ApiResponse<FarmerEntity> response = ApiResponse.<FarmerEntity>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("User registered successfully. Please check your email for verification code.")
+                .data(user)
+                .build();
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/verify-email")
-    public ResponseEntity<ApiResponse<MyUserEntity>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-        try {
-            ApiResponse<MyUserEntity> response = authenticationService.verifyEmail(request);
-            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-                    ? HttpStatus.OK
-                    : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.error("Verification failed", e.getMessage()));
-        }
+    public ResponseEntity<ApiResponse<FarmerEntity>> verifyEmail(@Valid @RequestBody VerifyOtpRequest request) {
+        FarmerEntity user = authenticationService.verifyEmail(request);
+
+        ApiResponse<FarmerEntity> response = ApiResponse.<FarmerEntity>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Email verified successfully. You can now login.")
+                .data(user)
+                .build();
+
+        return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/resend-verification")
-    public ResponseEntity<ApiResponse<Void>> resendVerificationOTP(@RequestParam String email) {
-        try {
-            ApiResponse<Void> response = authenticationService.resendVerificationOTP(email);
-            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-                    ? HttpStatus.OK
-                    : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.error("Failed to resend verification code", e.getMessage()));
-        }
+    @PostMapping("/resend-code")
+    public ResponseEntity<ApiResponse<Void>> resendVerificationOTP(@Valid @RequestBody ResendCodeRequest request) {
+        authenticationService.resendVerificationOTP(request);
+
+        ApiResponse<Void> response = ApiResponse.<Void>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Resent verification code. Check your email.")
+                .build();
+
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<Void>> requestLoginOTP(@Valid @RequestBody LoginRequest request) {
-        try {
-            ApiResponse<Void> response = authenticationService.requestLoginOTP(request);
-            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-                    ? HttpStatus.OK
-                    : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.error("Failed to send login code", e.getMessage()));
-        }
+    public ResponseEntity<ApiResponse<Void>> sendLoginOTP(@Valid @RequestBody LoginRequest request) {
+        authenticationService.sendLoginOtp(request);
+
+        ApiResponse<Void> response = ApiResponse.<Void>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Login code sent to your email")
+                .build();
+
+        return ResponseEntity.ok(response);
     }
 
-//    @PostMapping("/login/verify")
-//    public ResponseEntity<ApiResponse<MyUserEntity>> verifyLoginOTP(@Valid @RequestBody LoginVerifyRequest request) {
+    @PostMapping("/login/verify")
+    public ResponseEntity<ApiResponse<FarmerEntity>> verifyLoginOTP(@Valid @RequestBody VerifyOtpRequest request) {
+        FarmerEntity user = authenticationService.verifyLoginOtpCode(request);
+
+        ApiResponse<FarmerEntity> response = ApiResponse.<FarmerEntity>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Successfully logged in.")
+                .data(user)
+                .build();
+
+        return ResponseEntity.ok(response);
+    }
+////
+////    @PostMapping("/forgot-password")
+////    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+////        try {
+////            ApiResponse<Void> response = authenticationService.forgotPassword(request);
+////            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
+////                    ? HttpStatus.OK
+////                    : HttpStatus.BAD_REQUEST;
+////            return ResponseEntity.status(status).body(response);
+////        } catch (Exception e) {
+////            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+////                    .body(ApiResponse.error("Failed to process forgot password request", e.getMessage()));
+////        }
+////    }
+////
+////    @PostMapping("/reset-password")
+////    public ResponseEntity<ApiResponse<MyUserEntity>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+////        try {
+////            ApiResponse<MyUserEntity> response = authenticationService.resetPassword(request);
+////            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
+////                    ? HttpStatus.OK
+////                    : HttpStatus.BAD_REQUEST;
+////            return ResponseEntity.status(status).body(response);
+////        } catch (Exception e) {
+////            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+////                    .body(ApiResponse.error("Password reset failed", e.getMessage()));
+////        }
+////    }
+//
+//    @GetMapping("/profile")
+//    public ResponseEntity<ApiResponse<MyUserEntity>> getUserProfile(@RequestParam String email) {
 //        try {
-//            ApiResponse<MyUserEntity> response = authenticationService.verifyLoginOTP(request);
-//            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-//                    ? HttpStatus.OK
-//                    : HttpStatus.BAD_REQUEST;
-//            return ResponseEntity.status(status).body(response);
+//            ApiResponse<MyUserEntity> response = authenticationService.getUserProfile(email);
+//            return ResponseEntity.ok(response);
 //        } catch (Exception e) {
-//            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-//                    .body(ApiResponse.error("Login verification failed", e.getMessage()));
+//            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+//                    .body(ApiResponse.error("User not found", e.getMessage()));
 //        }
 //    }
 //
-//    @PostMapping("/forgot-password")
-//    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+//    @PutMapping("/profile")
+//    public ResponseEntity<ApiResponse<MyUserEntity>> updateUserProfile(
+//            @RequestParam String email,
+//            @Valid @RequestBody SignUpRequest request) {
 //        try {
-//            ApiResponse<Void> response = authenticationService.forgotPassword(request);
+//            ApiResponse<MyUserEntity> response = authenticationService.updateUserProfile(email, request);
 //            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
 //                    ? HttpStatus.OK
 //                    : HttpStatus.BAD_REQUEST;
 //            return ResponseEntity.status(status).body(response);
 //        } catch (Exception e) {
 //            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-//                    .body(ApiResponse.error("Failed to process forgot password request", e.getMessage()));
+//                    .body(ApiResponse.error("Failed to update profile", e.getMessage()));
 //        }
 //    }
 //
-//    @PostMapping("/reset-password")
-//    public ResponseEntity<ApiResponse<MyUserEntity>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+//    @PostMapping("/deactivate")
+//    public ResponseEntity<ApiResponse<Void>> deactivateAccount(@RequestParam String email) {
 //        try {
-//            ApiResponse<MyUserEntity> response = authenticationService.resetPassword(request);
-//            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-//                    ? HttpStatus.OK
-//                    : HttpStatus.BAD_REQUEST;
-//            return ResponseEntity.status(status).body(response);
+//            ApiResponse<Void> response = authenticationService.deactivateAccount(email);
+//            return ResponseEntity.ok(response);
 //        } catch (Exception e) {
 //            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-//                    .body(ApiResponse.error("Password reset failed", e.getMessage()));
+//                    .body(ApiResponse.error("Failed to deactivate account", e.getMessage()));
 //        }
 //    }
-
-    @GetMapping("/profile")
-    public ResponseEntity<ApiResponse<MyUserEntity>> getUserProfile(@RequestParam String email) {
-        try {
-            ApiResponse<MyUserEntity> response = authenticationService.getUserProfile(email);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(ApiResponse.error("User not found", e.getMessage()));
-        }
-    }
-
-    @PutMapping("/profile")
-    public ResponseEntity<ApiResponse<MyUserEntity>> updateUserProfile(
-            @RequestParam String email,
-            @Valid @RequestBody SignUpRequest request) {
-        try {
-            ApiResponse<MyUserEntity> response = authenticationService.updateUserProfile(email, request);
-            HttpStatus status = response.getStatus() == ApiResponseStatus.SUCCESS
-                    ? HttpStatus.OK
-                    : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.error("Failed to update profile", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/deactivate")
-    public ResponseEntity<ApiResponse<Void>> deactivateAccount(@RequestParam String email) {
-        try {
-            ApiResponse<Void> response = authenticationService.deactivateAccount(email);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.error("Failed to deactivate account", e.getMessage()));
-        }
-    }
 }
