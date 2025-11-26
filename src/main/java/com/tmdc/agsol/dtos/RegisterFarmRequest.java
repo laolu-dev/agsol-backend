@@ -1,4 +1,4 @@
-package com.tmdc.agsol.records;
+package com.tmdc.agsol.dtos;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

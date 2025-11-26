@@ -2,7 +2,7 @@ package com.tmdc.agsol.controllers;
 
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.enums.ApiResponseStatus;
-import com.tmdc.agsol.records.RegisterFarmRequest;
+import com.tmdc.agsol.dtos.RegisterFarmRequest;
 import com.tmdc.agsol.services.FarmService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;

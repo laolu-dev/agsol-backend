@@ -1,4 +1,4 @@
-package com.tmdc.agsol.records;
+package com.tmdc.agsol.dtos;
 
 public record FarmResponse(
         Long id,

@@ -1,4 +1,4 @@
 package com.tmdc.agsol.dtos;
 
-public class FailedSignUpResponse {
+public record FailedSignUpResponse(String message) {
 }

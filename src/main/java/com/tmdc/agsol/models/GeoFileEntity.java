@@ -32,4 +32,4 @@ public class GeoFileEntity {
     private byte[] fileContent;
 
     private LocalDateTime uploadedAt;
-}
+}//Model Mapper
