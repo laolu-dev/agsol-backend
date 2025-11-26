@@ -22,13 +22,9 @@ public class FarmEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank(message = "Farm name is mandatory")
-    @Size(min = 2, max = 100, message = "Name must be 2-100 characters")
     @Column(nullable = false, length = 100)
     private String name;
 
-    @NotBlank(message = "Location is mandatory")
-    @Size(min = 2, max = 100, message = "Location must be 2-100 characters")
     @Column(nullable = false, length = 100)
     private String location;
 
