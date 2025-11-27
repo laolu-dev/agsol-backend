@@ -4,6 +4,7 @@ import com.tmdc.agsol.dtos.*;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.models.FarmerEntity;
 import com.tmdc.agsol.services.AuthenticationService;
+import com.tmdc.agsol.services.JwtService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,12 +14,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/api/v1/auth")
 public class AuthenticationController {
     private final AuthenticationService authenticationService;
+    private final JwtService jwtService;
 
-    public AuthenticationController(AuthenticationService authenticationService) {
+    public AuthenticationController(
+            AuthenticationService authenticationService,
+            JwtService jwtService
+    ) {
         this.authenticationService = authenticationService;
+        this.jwtService = jwtService;
     }
 
     @PostMapping("/sign-up")
@@ -72,13 +78,14 @@ public class AuthenticationController {
     }
 
     @PostMapping("/login/verify")
-    public ResponseEntity<ApiResponse<FarmerEntity>> verifyLoginOTP(@Valid @RequestBody VerifyOtpRequest request) {
+    public ResponseEntity<ApiResponse<LoginResponse>> verifyLoginOTP(@Valid @RequestBody VerifyOtpRequest request) {
         FarmerEntity user = authenticationService.verifyLoginOtpCode(request);
+        LoginResponse loginResponse = new LoginResponse(jwtService.generateToken(user), user);
 
-        ApiResponse<FarmerEntity> response = ApiResponse.<FarmerEntity>builder()
+        ApiResponse<LoginResponse> response = ApiResponse.<LoginResponse>builder()
                 .status(ApiStatus.SUCCESS)
                 .message("Successfully logged in.")
-                .data(user)
+                .data(loginResponse)
                 .build();
 
         return ResponseEntity.ok(response);

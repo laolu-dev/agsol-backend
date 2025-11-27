@@ -11,7 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 
 @RestController
-@RequestMapping("/api/farms/{farmId}/geo-files")
+@RequestMapping("/api/v1/farms/{farmId}/geo-files")
 public class GeoFileController {
     private final GeoFileService geoFileService;
 

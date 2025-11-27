@@ -1,6 +1,7 @@
 package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.dtos.CreateFarmRequest;
+import com.tmdc.agsol.dtos.UpdateFarmRequest;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.models.FarmEntity;
@@ -9,8 +10,6 @@ import com.tmdc.agsol.repositories.AuthenticationRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
-
-import java.util.Optional;
 
 @Service
 public class FarmService {
@@ -27,13 +26,10 @@ public class FarmService {
 
     // Create Farm
     @Transactional
-    public FarmEntity createFarm(Long farmerId, CreateFarmRequest request) {
-        Optional<FarmerEntity> userOptional = userRepository.findById(farmerId);
-        if (userOptional.isEmpty()) {
-            throw new NotFoundException("User not found");
-        }
+    public FarmEntity createFarm(CreateFarmRequest request) {
+        FarmerEntity user = userRepository.findById(request.farmerId())
+                .orElseThrow(() -> new NotFoundException("Farmer not found"));
 
-        FarmerEntity user = userOptional.get();
         if (!user.isEmailVerified()) {
             throw new UnauthorizedException("Please verify your email first");
         }
@@ -48,18 +44,9 @@ public class FarmService {
     }
 
     // Get Farm by ID
-    public FarmEntity getFarmById(Long farmerId, Long farmId) {
-        Optional<FarmerEntity> userOptional = userRepository.findById(farmerId);
-        if (userOptional.isEmpty()) {
-            throw new NotFoundException("User not found");
-        }
-
-        Optional<FarmEntity> farmOptional = farmRepository.findById(farmId);
-        if (farmOptional.isEmpty()) {
-            throw new NotFoundException("Farm not found");
-        }
-
-        return farmOptional.get();
+    public FarmEntity getFarmById(Long farmId) {
+        return farmRepository.findById(farmId)
+                .orElseThrow(() -> new NotFoundException("Farm not found"));
     }
 
     // Get All Farms for User
@@ -75,43 +62,25 @@ public class FarmService {
 //    }
 //
 
-    //    // Update Farm
-//    @Transactional
-//    public ApiResponse<FarmResponse> updateFarm(Long farmId, String userEmail, RegisterFarmRequest request) {
-//        Optional<FarmEntity> farmOptional = farmRepository.findById(farmId);
-//        if (farmOptional.isEmpty()) {
-//            return ApiResponse.error("Farm not found");
-//        }
-//
-//        FarmEntity farm = farmOptional.get();
-//
-//        // Verify ownership
-//        if (!farm.getOwner().getEmail().equals(userEmail)) {
-//            return ApiResponse.fail("Unauthorized access to farm");
-//        }
-//
-//        farm.setName(request.name());
-//        farm.setLocation(request.location());
-//
-//        FarmEntity updatedFarm = farmRepository.save(farm);
-//
-//        return ApiResponse.success("Farm updated successfully", mapToResponse(updatedFarm));
-//    }
-//
+    // Update Farm
+    @Transactional
+    public FarmEntity updateFarm(Long farmId, UpdateFarmRequest request) {
+        FarmEntity farm = farmRepository.findById(farmId)
+                .orElseThrow(() -> new NotFoundException("Farm not found"));
+
+        farm.setName(request.farmName());
+        farm.setLocation(request.farmLocation());
+
+        return farmRepository.save(farm);
+    }
+
     // Delete Farm
     @Transactional
-    public void deleteFarm(Long farmerId, Long farmId) {
-        Optional<FarmerEntity> userOptional = userRepository.findById(farmerId);
-        if (userOptional.isEmpty()) {
-            throw new NotFoundException("User not found");
-        }
+    public void deleteFarm(Long farmId) {
+        FarmEntity farm = farmRepository.findById(farmId)
+                .orElseThrow(() -> new NotFoundException("Farm not found"));
 
-        Optional<FarmEntity> farmOptional = farmRepository.findById(farmId);
-        if (farmOptional.isEmpty()) {
-            throw new NotFoundException("Farm not found");
-        }
-
-        farmRepository.delete(farmOptional.get());
+        farmRepository.delete(farm);
     }
 //
 //    // Search Farms

@@ -7,6 +7,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
 import java.security.Key;
 import java.util.Date;
 import java.util.HashMap;
@@ -15,11 +16,10 @@ import java.util.function.Function;
 
 @Service
 public class JwtService {
-
-    @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
+    @Value("${security.jwt.secret-key}")
     private String SECRET_KEY;
 
-    @Value("${jwt.expiration:86400000}") // 24 hours in milliseconds
+    @Value("${security.jwt.expiration-time}") // 24 hours in milliseconds
     private long jwtExpiration;
 
     public String extractEmail(String token) {
@@ -34,7 +34,6 @@ public class JwtService {
     public String generateToken(FarmerEntity user) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", user.getId());
-//        claims.put("role", user.getRole().name());
         return generateToken(claims, user.getEmail());
     }
 
