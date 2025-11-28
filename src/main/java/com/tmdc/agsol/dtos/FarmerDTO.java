@@ -9,6 +9,7 @@ public record FarmerDTO(
         String surname,
         String email,
         Boolean emailVerified,
+        Boolean accountEnabled,
         Instant createdAt,
         List<FarmDTO> farms
 ) {

@@ -37,7 +37,6 @@ public class EmailService {
         return switch (otpType) {
             case EMAIL_VERIFICATION -> "Verify Your Email - OTP Code";
             case LOGIN -> "Login OTP Code";
-            case PASSWORD_RESET -> "Reset Your Password - OTP Code";
         };
     }
 
@@ -47,8 +46,6 @@ public class EmailService {
                     "Thank you for signing up! Please use the following OTP to verify your email:";
             case LOGIN ->
                     "Here is your OTP code to login:";
-            case PASSWORD_RESET ->
-                    "You requested to reset your password. Use the following OTP:";
         };
 
         return String.format("""

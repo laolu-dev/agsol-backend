@@ -72,8 +72,14 @@ public class AuthenticationController {
         FarmerDTO user = authenticationService.verifyLoginOtpCode(request);
 
         LoginResponse loginResponse = new LoginResponse(
-                jwtService.generateToken(user.id(), user.email()),
-                user);
+                jwtService.generateToken(
+                        user.id(),
+                        user.email(),
+                        user.emailVerified(),
+                        user.accountEnabled()
+                ),
+                user
+        );
 
         ApiResponse<LoginResponse> response = ApiResponse.<LoginResponse>builder()
                 .status(ApiStatus.SUCCESS)
@@ -98,7 +104,7 @@ public class AuthenticationController {
         return ResponseEntity.ok(response);
     }
 
-//    @PutMapping("/profile")
+    //    @PutMapping("/profile")
 //    public ResponseEntity<ApiResponse<MyUserEntity>> updateUserProfile(
 //            @RequestParam String email,
 //            @Valid @RequestBody SignUpRequest request) {

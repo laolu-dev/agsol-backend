@@ -246,6 +246,7 @@ public class AuthenticationService {
                 farmer.getSurname(),
                 farmer.getEmail(),
                 farmer.isEmailVerified(),
+                farmer.isAccountEnabled(),
                 farmer.getCreatedAt(),
                 farmer.getFarms()
                         .stream()

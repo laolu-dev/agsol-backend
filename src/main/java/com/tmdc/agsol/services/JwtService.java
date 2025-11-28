@@ -1,13 +1,14 @@
 package com.tmdc.agsol.services;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.security.Key;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -15,11 +16,21 @@ import java.util.function.Function;
 
 @Service
 public class JwtService {
-    @Value("${security.jwt.secret-key}")
-    private String SECRET_KEY;
+    private final Key signingKey;
+    private final JwtParser jwtParser;
+    private final Duration jwtExpiration;
 
-    @Value("${security.jwt.expiration-time}") // 24 hours in milliseconds
-    private long jwtExpiration;
+    public JwtService(
+            @Value("${security.jwt.secret-key}") String secret,
+            @Value("${security.jwt.expiration}") Duration expiration
+    ) {
+        byte[] keyBytes = Base64.getDecoder().decode(secret);
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+        this.jwtParser = Jwts.parserBuilder()
+                .setSigningKey(signingKey)
+                .build();
+        this.jwtExpiration = expiration;
+    }
 
     public String extractEmail(String token) {
         return extractClaim(token, Claims::getSubject);
@@ -30,30 +41,51 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
-    public String generateToken(Long id, String email) {
+    public String generateToken(Long id, String email, boolean isVerified, boolean isEnabled) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", id);
-        return generateToken(claims, email);
+        claims.put("emailVerified", isVerified);
+        claims.put("accountEnabled", isEnabled);
+        return buildToken(claims, email);
     }
 
-    public String generateToken(Map<String, Object> extraClaims, String email) {
-        return Jwts
-                .builder()
+    public String buildToken(Map<String, Object> extraClaims, String email) {
+        Instant now = Instant.now();
+        Instant expiry = now.plus(jwtExpiration);
+
+        return Jwts.builder()
                 .setClaims(extraClaims)
                 .setSubject(email)
-                .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + jwtExpiration))
-                .signWith(getSignInKey(), SignatureAlgorithm.HS256)
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(expiry))
+                .signWith(signingKey, SignatureAlgorithm.HS256)
                 .compact();
     }
 
     public boolean isTokenValid(String token, String email) {
-        final String tokenEmail = extractEmail(token);
-        return (tokenEmail.equals(email)) && !isTokenExpired(token);
+        try {
+            String subject = extractEmail(token);
+            return subject.equals(email) && !isTokenExpired(token);
+        } catch (JwtException | IllegalArgumentException e) {
+            return false; // token invalid
+        }
     }
 
     private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
+        Instant expiration = extractExpiration(token).toInstant();
+        return expiration.isBefore(Instant.now());
+    }
+
+    public Long extractUserId(String token) {
+        return extractClaim(token, claims -> claims.get("userId", Long.class));
+    }
+
+    public boolean extractIsEmailVerified(String token) {
+        return extractClaim(token, claims -> claims.get("emailVerified", Boolean.class));
+    }
+
+    public boolean extractIsAccountEnabled(String token) {
+        return extractClaim(token, claims -> claims.get("accountEnabled", Boolean.class));
     }
 
     private Date extractExpiration(String token) {
@@ -61,16 +93,6 @@ public class JwtService {
     }
 
     private Claims extractAllClaims(String token) {
-        return Jwts
-                .parserBuilder()
-                .setSigningKey(getSignInKey())
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
-    }
-
-    private Key getSignInKey() {
-        byte[] keyBytes = java.util.Base64.getDecoder().decode(SECRET_KEY);
-        return Keys.hmacShaKeyFor(keyBytes);
+        return jwtParser.parseClaimsJws(token).getBody();
     }
 }
