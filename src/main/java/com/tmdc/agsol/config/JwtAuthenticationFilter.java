@@ -38,9 +38,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String jwt = authHeader.substring(7);
-        String userEmail;
-
         String email;
+
         try {
             email = jwtService.extractEmail(jwt);
         } catch (Exception e) {
