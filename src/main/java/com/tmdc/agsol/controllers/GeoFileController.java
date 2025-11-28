@@ -1,9 +1,11 @@
 package com.tmdc.agsol.controllers;
 
 import com.tmdc.agsol.dtos.ApiResponse;
+import com.tmdc.agsol.dtos.GeoFileDTO;
 import com.tmdc.agsol.enums.ApiStatus;
-import com.tmdc.agsol.models.GeoFileEntity;
 import com.tmdc.agsol.services.GeoFileService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -11,36 +13,30 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/v1/farms/{farmId}/geo-files")
 public class GeoFileController {
     private final GeoFileService geoFileService;
 
-    public GeoFileController(GeoFileService geoFileService) {
-        this.geoFileService = geoFileService;
-    }
-
-    @PostMapping("/upload")
-    public ResponseEntity<ApiResponse<GeoFileEntity>> uploadFile(
+    @PostMapping
+    public ResponseEntity<ApiResponse<GeoFileDTO>> uploadFile(
             @PathVariable Long farmId,
             @RequestParam("file") MultipartFile uploadedFile
-    ) {
-        try {
-            GeoFileEntity file = geoFileService.uploadFile(farmId, uploadedFile);
-            ApiResponse<GeoFileEntity> response = ApiResponse.<GeoFileEntity>builder()
-                    .status(ApiStatus.SUCCESS)
-                    .message("File uploaded successfully")
-                    .data(file)
-                    .build();
+    ) throws IOException {
+        GeoFileDTO file = geoFileService.uploadFile(farmId, uploadedFile);
 
-            return ResponseEntity.ok(response);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        ApiResponse<GeoFileDTO> response = ApiResponse.<GeoFileDTO>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("File uploaded successfully")
+                .data(file)
+                .build();
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
 //    @GetMapping
-//    public ResponseEntity<ApiResponse<List<GeoFileEntity>>> getFilesByFarm(@PathVariable Long farmId) {
-//        List<GeoFileEntity> files = geoFileService.getFilesByFarm(farmId);
+//    public ResponseEntity<ApiResponse<List<GeoFileDTO>>> getFilesByFarm(@PathVariable Long farmId) {
+//        List<GeoFileDTO> files = geoFileService.getFilesByFarm(farmId);
 //        return ResponseEntity.ok(ApiResponse.success("Files retrieved successfully", files));
 //    }
 
@@ -59,8 +55,12 @@ public class GeoFileController {
 //    }
 //
     @DeleteMapping("/{fileId}")
-    public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable Long fileId) {
+    public ResponseEntity<ApiResponse<Void>> deleteFile(
+            @PathVariable Long farmId,
+            @PathVariable Long fileId
+    ) {
         geoFileService.deleteFile(fileId);
+
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
                 .message("File deleted successfully")
