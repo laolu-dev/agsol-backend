@@ -19,19 +19,20 @@ public class GeoFileEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "farm_id", nullable = false)
-    private FarmEntity farm;
-
+    @Column(nullable = false)
     private String filename;
 
+    @Column(nullable = false)
     private String fileType;
 
     @Lob
     @Column(length = 100000000)
     private byte[] fileContent;
 
+    @Column
     private LocalDateTime uploadedAt;
-}
 
-// TODO: Create Model Mappers for the Entity classes
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "farm_id", nullable = false)
+    private FarmEntity farm;
+}

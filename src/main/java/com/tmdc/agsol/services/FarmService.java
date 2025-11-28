@@ -1,32 +1,31 @@
 package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.dtos.CreateFarmRequest;
+import com.tmdc.agsol.dtos.FarmDTO;
+import com.tmdc.agsol.dtos.GeoFileDTO;
 import com.tmdc.agsol.dtos.UpdateFarmRequest;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.models.FarmEntity;
 import com.tmdc.agsol.models.FarmerEntity;
+import com.tmdc.agsol.models.GeoFileEntity;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
 import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
+@RequiredArgsConstructor
 public class FarmService {
     private final FarmRepository farmRepository;
     private final AuthenticationRepository userRepository;
 
-    public FarmService(
-            FarmRepository farmRepository,
-            AuthenticationRepository userRepository
-    ) {
-        this.farmRepository = farmRepository;
-        this.userRepository = userRepository;
-    }
-
     // Create Farm
     @Transactional
-    public FarmEntity createFarm(CreateFarmRequest request) {
+    public FarmDTO createFarm(CreateFarmRequest request) {
         FarmerEntity user = userRepository.findById(request.farmerId())
                 .orElseThrow(() -> new NotFoundException("Farmer not found"));
 
@@ -40,49 +39,54 @@ public class FarmService {
                 .owner(user)
                 .build();
 
-        return farmRepository.save(farm);
+        farmRepository.save(farm);
+        return mapToDto(farm);
     }
 
     // Get Farm by ID
-    public FarmEntity getFarmById(Long farmId) {
-        return farmRepository.findById(farmId)
+    public FarmDTO getFarmById(Long farmId) {
+        FarmEntity farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
+
+        return mapToDto(farm);
     }
 
     // Get All Farms for User
-//    public List<FarmEntity> getAllFarmsByUser(Long farmerId) {
-//        Optional<FarmerEntity> userOptional = userRepository.findById(farmerId);
-//
-//        if (userOptional.isEmpty()) {
-//            throw new NotFoundException("User not found");
-//        }
-//
-//        FarmerEntity user = userOptional.get();
-//        return farmRepository.findByOwnerId(user.getId());
-//    }
-//
+    public List<FarmDTO> getFarmsByFarmerId(Long farmerId) {
+        if (!userRepository.existsById(farmerId)) {
+            throw new NotFoundException("Farmer not found");
+        }
+
+        return farmRepository.findByOwnerId(farmerId)
+                .stream()
+                .map(this::mapToDto)
+                .toList();
+    }
+
 
     // Update Farm
     @Transactional
-    public FarmEntity updateFarm(Long farmId, UpdateFarmRequest request) {
+    public FarmDTO updateFarm(Long farmId, UpdateFarmRequest request) {
         FarmEntity farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
         farm.setName(request.farmName());
         farm.setLocation(request.farmLocation());
 
-        return farmRepository.save(farm);
+        farmRepository.save(farm);
+        return mapToDto(farm);
     }
 
     // Delete Farm
     @Transactional
     public void deleteFarm(Long farmId) {
-        FarmEntity farm = farmRepository.findById(farmId)
-                .orElseThrow(() -> new NotFoundException("Farm not found"));
+        if (!farmRepository.existsById(farmId)) {
+            throw new NotFoundException("Farm not found");
+        }
 
-        farmRepository.delete(farm);
+        farmRepository.deleteById(farmId);
     }
-//
+
 //    // Search Farms
 //    public ApiResponse<List<FarmResponse>> searchFarms(String userEmail, String searchTerm) {
 //        Optional<FarmerEntity> userOptional = userRepository.findByEmail(userEmail);
@@ -100,4 +104,28 @@ public class FarmService {
 //
 //        return ApiResponse.success("Search completed successfully", farmResponses);
 //    }
+
+    private FarmDTO mapToDto(FarmEntity farm) {
+        return new FarmDTO(
+                farm.getId(),
+                farm.getOwner().getId(),
+                farm.getName(),
+                farm.getLocation(),
+                farm.getFiles()
+                        .stream()
+                        .map(this::mapToGeoFileDto)
+                        .toList()
+        );
+    }
+
+    private GeoFileDTO mapToGeoFileDto(GeoFileEntity file) {
+        return new GeoFileDTO(
+                file.getId(),
+                file.getFarm().getId(),
+                file.getFilename(),
+                file.getFileType(),
+                file.getFileContent(),
+                file.getUploadedAt()
+        );
+    }
 }

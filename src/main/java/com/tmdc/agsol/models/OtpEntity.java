@@ -39,6 +39,7 @@ public class OtpEntity {
     @Column(nullable = false)
     private boolean verified = false;
 
+    @Column
     private LocalDateTime verifiedAt;
 
     @PrePersist

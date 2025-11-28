@@ -1,6 +1,5 @@
 package com.tmdc.agsol.services;
 
-import com.tmdc.agsol.models.FarmerEntity;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -31,10 +30,10 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
-    public String generateToken(FarmerEntity user) {
+    public String generateToken(Long id, String email) {
         Map<String, Object> claims = new HashMap<>();
-        claims.put("userId", user.getId());
-        return generateToken(claims, user.getEmail());
+        claims.put("userId", id);
+        return generateToken(claims, email);
     }
 
     public String generateToken(Map<String, Object> extraClaims, String email) {

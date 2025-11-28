@@ -8,10 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface OtpRepository extends JpaRepository<OtpEntity, Long> {
-    Optional<OtpEntity> findByEmailAndOtpCodeAndOtpTypeAndVerifiedFalse(
+    Optional<OtpEntity> findByEmailAndOtpCodeAndOtpType(
             String email, String otpCode, OtpType otpType);
 
-    List<OtpEntity> findByEmailAndOtpTypeAndVerifiedFalse(String email, OtpType otpType);
-
-    void deleteByEmail(String email);
+    List<OtpEntity> findByEmailAndOtpType(String email, OtpType otpType);
 }
