@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -50,10 +51,15 @@ public class AuthenticationService {
                 .email(request.email())
                 .otpCode(otpCode)
                 .otpType(OtpType.EMAIL_VERIFICATION)
-                .verified(false)
                 .build();
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.email(), otpCode, OtpType.EMAIL_VERIFICATION);
+
+        emailService.sendEmailConfirmation(
+                request.email(),
+                request.firstName(),
+                "",
+                OtpType.EMAIL_VERIFICATION)
+        ;
 
         return mapToDto(user);
     }
@@ -113,7 +119,7 @@ public class AuthenticationService {
                 .build();
 
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.email(), otpCode, OtpType.EMAIL_VERIFICATION);
+        emailService.sendOtpEmail(request.email(), user.getFirstName(), otpCode, OtpType.EMAIL_VERIFICATION);
     }
 
     // Request Login OTP
@@ -145,7 +151,7 @@ public class AuthenticationService {
                 .build();
 
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.email(), otpCode, OtpType.LOGIN);
+        emailService.sendOtpEmail(request.email(), user.getFirstName(), otpCode, OtpType.LOGIN);
     }
 
     // Verify Login OTP
@@ -176,7 +182,7 @@ public class AuthenticationService {
 
 
     // Get User Profile
-    public FarmerDTO getUserProfile(Long id) {
+    public FarmerDTO getUserProfile(UUID id) {
         FarmerEntity user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
@@ -224,7 +230,7 @@ public class AuthenticationService {
 
     //  Deactivate Account
     @Transactional
-    public void deactivateAccount(Long id) {
+    public void deactivateAccount(UUID id) {
         FarmerEntity user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setAccountEnabled(false);
@@ -232,10 +238,10 @@ public class AuthenticationService {
         repository.save(user);
     }
 
-    // Helper method to generate 6-digit OTP
+    // Helper method to generate 4-digit OTP
     private String generateOTP() {
         Random random = new Random();
-        int otp = 100000 + random.nextInt(900000);
+        int otp = 1000 + random.nextInt(9000);
         return String.valueOf(otp);
     }
 
@@ -257,7 +263,6 @@ public class AuthenticationService {
     private FarmDTO mapToFarmDto(FarmEntity farm) {
         return new FarmDTO(
                 farm.getId(),
-                farm.getOwner().getId(),
                 farm.getName(),
                 farm.getLocation(),
                 farm.getFiles()
@@ -270,7 +275,6 @@ public class AuthenticationService {
     private GeoFileDTO mapToGeoFileDto(GeoFileEntity file) {
         return new GeoFileDTO(
                 file.getId(),
-                file.getFarm().getId(),
                 file.getFilename(),
                 file.getFileType(),
                 file.getFileContent(),

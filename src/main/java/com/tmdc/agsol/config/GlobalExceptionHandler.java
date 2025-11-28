@@ -2,6 +2,7 @@ package com.tmdc.agsol.config;
 
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.exception.ForbiddenException;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import org.springframework.http.HttpStatus;
@@ -44,6 +45,18 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
+                .body(response);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiResponse<Object>> handleUnauthorizedException(ForbiddenException ex) {
+        final ApiResponse<Object> response = ApiResponse.builder()
+                .status(ApiStatus.ERROR)
+                .message(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
                 .body(response);
     }
 

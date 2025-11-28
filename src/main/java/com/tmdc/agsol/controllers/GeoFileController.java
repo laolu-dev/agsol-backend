@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
@@ -20,7 +21,7 @@ public class GeoFileController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<GeoFileDTO>> uploadFile(
-            @PathVariable Long farmId,
+            @PathVariable UUID farmId,
             @RequestParam("file") MultipartFile uploadedFile
     ) throws IOException {
         GeoFileDTO file = geoFileService.uploadFile(farmId, uploadedFile);
@@ -56,8 +57,8 @@ public class GeoFileController {
 //
     @DeleteMapping("/{fileId}")
     public ResponseEntity<ApiResponse<Void>> deleteFile(
-            @PathVariable Long farmId,
-            @PathVariable Long fileId
+            @PathVariable UUID farmId,
+            @PathVariable UUID fileId
     ) {
         geoFileService.deleteFile(fileId);
 

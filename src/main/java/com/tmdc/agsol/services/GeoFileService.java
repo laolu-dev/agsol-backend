@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -25,7 +26,7 @@ public class GeoFileService {
     private final FarmRepository farmRepository;
 
     @Transactional
-    public GeoFileDTO uploadFile(Long farmId, MultipartFile file) throws IOException {
+    public GeoFileDTO uploadFile(UUID farmId, MultipartFile file) throws IOException {
         FarmEntity farm = getFarmOrThrow(farmId);
 
         if (file == null || file.isEmpty()) {
@@ -47,25 +48,25 @@ public class GeoFileService {
     }
 
     @Transactional
-    public void deleteFile(Long fileId) {
+    public void deleteFile(UUID fileId) {
         GeoFileEntity file = getFileOrThrow(fileId);
         geoFileRepository.delete(file);
     }
 
     // TODO: Implement Pagination
-    public List<GeoFileDTO> getFilesByFarm(Long farmId) {
+    public List<GeoFileDTO> getFilesByFarm(UUID farmId) {
         return geoFileRepository.findByFarmId(farmId)
                 .stream()
                 .map(this::mapToDto)
                 .toList();
     }
 
-    private FarmEntity getFarmOrThrow(Long farmId) {
+    private FarmEntity getFarmOrThrow(UUID farmId) {
         return farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
     }
 
-    private GeoFileEntity getFileOrThrow(Long fileId) {
+    private GeoFileEntity getFileOrThrow(UUID fileId) {
         return geoFileRepository.findById(fileId)
                 .orElseThrow(() -> new NotFoundException("GeoFile not found"));
     }
@@ -79,7 +80,6 @@ public class GeoFileService {
     private GeoFileDTO mapToDto(GeoFileEntity file) {
         return new GeoFileDTO(
                 file.getId(),
-                file.getFarm().getId(),
                 file.getFilename(),
                 file.getFileType(),
                 file.getFileContent(),

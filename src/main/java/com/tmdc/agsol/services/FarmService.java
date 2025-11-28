@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -44,7 +45,7 @@ public class FarmService {
     }
 
     // Get Farm by ID
-    public FarmDTO getFarmById(Long farmId) {
+    public FarmDTO getFarmById(UUID farmId) {
         FarmEntity farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
@@ -52,7 +53,7 @@ public class FarmService {
     }
 
     // Get All Farms for User
-    public List<FarmDTO> getFarmsByFarmerId(Long farmerId) {
+    public List<FarmDTO> getFarmsByFarmerId(UUID farmerId) {
         if (!userRepository.existsById(farmerId)) {
             throw new NotFoundException("Farmer not found");
         }
@@ -66,7 +67,7 @@ public class FarmService {
 
     // Update Farm
     @Transactional
-    public FarmDTO updateFarm(Long farmId, UpdateFarmRequest request) {
+    public FarmDTO updateFarm(UUID farmId, UpdateFarmRequest request) {
         FarmEntity farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
@@ -79,7 +80,7 @@ public class FarmService {
 
     // Delete Farm
     @Transactional
-    public void deleteFarm(Long farmId) {
+    public void deleteFarm(UUID farmId) {
         if (!farmRepository.existsById(farmId)) {
             throw new NotFoundException("Farm not found");
         }
@@ -108,7 +109,6 @@ public class FarmService {
     private FarmDTO mapToDto(FarmEntity farm) {
         return new FarmDTO(
                 farm.getId(),
-                farm.getOwner().getId(),
                 farm.getName(),
                 farm.getLocation(),
                 farm.getFiles()
@@ -121,7 +121,6 @@ public class FarmService {
     private GeoFileDTO mapToGeoFileDto(GeoFileEntity file) {
         return new GeoFileDTO(
                 file.getId(),
-                file.getFarm().getId(),
                 file.getFilename(),
                 file.getFileType(),
                 file.getFileContent(),

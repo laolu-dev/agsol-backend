@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/auth")
@@ -92,7 +94,7 @@ public class AuthenticationController {
 
 
     @GetMapping("/profile/{id}")
-    public ResponseEntity<ApiResponse<FarmerDTO>> getUserProfile(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<FarmerDTO>> getUserProfile(@PathVariable UUID id) {
         FarmerDTO user = authenticationService.getUserProfile(id);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
@@ -121,7 +123,7 @@ public class AuthenticationController {
 //    }
 //
     @DeleteMapping("/profile/{id}")
-    public ResponseEntity<ApiResponse<Void>> deactivateAccount(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<Void>> deactivateAccount(@PathVariable UUID id) {
         authenticationService.deactivateAccount(id);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()

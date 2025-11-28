@@ -8,10 +8,7 @@ import org.springframework.stereotype.Service;
 import java.security.Key;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Function;
 
 @Service
@@ -22,7 +19,7 @@ public class JwtService {
 
     public JwtService(
             @Value("${security.jwt.secret-key}") String secret,
-            @Value("${security.jwt.expiration}") Duration expiration
+            @Value("${security.jwt.expiration-time}") Duration expiration
     ) {
         byte[] keyBytes = Base64.getDecoder().decode(secret);
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
@@ -41,7 +38,7 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
-    public String generateToken(Long id, String email, boolean isVerified, boolean isEnabled) {
+    public String generateToken(UUID id, String email, boolean isVerified, boolean isEnabled) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", id);
         claims.put("emailVerified", isVerified);

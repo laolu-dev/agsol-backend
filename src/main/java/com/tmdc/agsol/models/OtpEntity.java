@@ -18,9 +18,6 @@ import java.time.LocalDateTime;
 @Table(name = "otp_code")
 public class OtpEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
     @Column(nullable = false)
     private String email;
 
@@ -45,7 +42,7 @@ public class OtpEntity {
     @PrePersist
     public void prePersist() {
         createdAt = LocalDateTime.now();
-        expiresAt = createdAt.plusMinutes(10); // OTP valid for 10 minutes
+        expiresAt = createdAt.plusMinutes(5); // OTP valid for 5 minutes
     }
 
     public boolean isExpired() {

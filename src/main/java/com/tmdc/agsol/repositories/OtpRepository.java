@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
-public interface OtpRepository extends JpaRepository<OtpEntity, Long> {
+public interface OtpRepository extends JpaRepository<OtpEntity, String> {
     Optional<OtpEntity> findByEmailAndOtpCodeAndOtpType(
             String email, String otpCode, OtpType otpType);
 

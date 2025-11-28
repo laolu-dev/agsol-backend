@@ -1,10 +1,10 @@
 package com.tmdc.agsol.dtos;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 public record GeoFileDTO(
-        Long id,
-        Long farmId,
+        UUID id,
         String fileName,
         String fileType,
         byte[] fileContent,

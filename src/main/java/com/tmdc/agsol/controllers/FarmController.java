@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
@@ -34,7 +35,7 @@ public class FarmController {
     }
 
     @GetMapping("farmer/{id}")
-    public ResponseEntity<ApiResponse<List<FarmDTO>>> getAllFarmsByUser(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<List<FarmDTO>>> getAllFarmsByUser(@PathVariable UUID id) {
         List<FarmDTO> farms = farmService.getFarmsByFarmerId(id);
 
         ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
@@ -47,7 +48,7 @@ public class FarmController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<FarmDTO>> getFarm(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<FarmDTO>> getFarm(@PathVariable UUID id) {
         FarmDTO farm = farmService.getFarmById(id);
 
         ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
@@ -61,7 +62,7 @@ public class FarmController {
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<FarmDTO>> updateFarm(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody UpdateFarmRequest request
     ) {
         FarmDTO farm = farmService.updateFarm(id, request);
@@ -76,7 +77,7 @@ public class FarmController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteFarm(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<Void>> deleteFarm(@PathVariable UUID id) {
         farmService.deleteFarm(id);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
