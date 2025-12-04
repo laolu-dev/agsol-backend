@@ -4,54 +4,106 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AgSoln - Confirm Your Email</title>
+    <!--[if mso]>
+    <style>
+        table {border-collapse: collapse; border-spacing: 0; border: 0; margin: 0;}
+    </style>
+    <noscript>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+    </noscript>
+    <![endif]-->
 </head>
-<body style="margin: 0; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #e8e8e8;">
-<div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 40px 0;">
-    <!-- Header -->
-    <div style="text-align: center; padding: 0 40px 30px;">
-        <h1 style="margin: 0; font-size: 24px; color: #333333; font-weight: 500;">AgSoln</h1>
-    </div>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #e8e8e8; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;">
+<table role="presentation" style="width: 100%; border-collapse: collapse; border-spacing: 0; border: 0; background-color: #e8e8e8;">
+    <tr>
+        <td style="padding: 20px; border: 0;">
+            <table role="presentation" style="max-width: 600px; width: 100%; margin: 0 auto; background-color: #ffffff; border-collapse: collapse; border-spacing: 0; border: 0;">
+                <!-- Header -->
+                <tr>
+                    <td style="text-align: center; padding: 40px 40px 30px 40px; border: 0;">
+                        <h1 style="margin: 0; font-size: 24px; color: #333333; font-weight: 500; line-height: 1.2;">AgSoln</h1>
+                    </td>
+                </tr>
 
-    <!-- Banner with map -->
-    <div style="padding: 0 40px; margin-bottom: 40px;">
-        <div style="width: 100%;  height: 200px; background-image: url('https://images.unsplash.com/photo-1625246333195-78d9c38ad449?w=800'); background-size: cover; background-position: center; border-radius: 8px; overflow: hidden;">
-            <div style="  width: 100%; height: 100%; background: rgba(0, 0, 0, 0.1);">
-                <div style="padding: 40px;">
-                    <div style="font-size: 48px; font-weight: bold; margin-bottom: 5px; color: white">AgSoln</div>
-                    <div style="font-size: 16px; font-weight: 300; color: white">An Agritech Platform</div>
-                </div>
-                <div style="padding-left: 10px; background-color: rgba(0, 0, 0, 0); color: white; padding-bottom: 2px; font-size: 14px; font-weight: 500;">
-                    AgSoln
-                </div>
-            </div>
+                <!-- Banner -->
+                <tr>
+                    <td style="padding: 0 40px 40px 40px; border: 0;">
+                        <!--[if mso]>
+                        <v:rect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" stroke="false" style="width:520px; height:200px;">
+                            <v:fill src="https://images.unsplash.com/photo-1625246333195-78d9c38ad449?w=800" color="#4CAF50" style="background-size: cover; background-position: center;"/>
+                            <v:textbox style="mso-fit-shape-to-text:true" inset="0,0,0,0">
+                        <![endif]-->
+                        <table role="presentation" style="width: 100%; height: 200px; background-image: url('https://images.unsplash.com/photo-1625246333195-78d9c38ad449?w=800'); background-size: cover; background-position: center; background-color: #4CAF50; border-radius: 8px; border-collapse: collapse; border-spacing: 0; border: 0; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+                            <tr>
+                                <td style="width: 100%; height: 200px; background: rgba(0, 0, 0, 0.1); padding: 0; vertical-align: top; border: 0;">
+                                    <table role="presentation" style="width: 100%; height: 100%; border-collapse: collapse; border-spacing: 0; border: 0; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+                                        <tr>
+                                            <td style="padding: 30px 20px 0 20px; vertical-align: top; border: 0;">
+                                                <div style="font-size: 48px; font-weight: bold; color: #ffffff; line-height: 1; margin: 0 0 5px 0;">AgSoln</div>
+                                                <div style="font-size: 16px; font-weight: 300; color: #ffffff; line-height: 1.2; margin: 0;">An Agritech Platform</div>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td style="padding: 0 0 10px 20px; color: #ffffff; font-size: 14px; font-weight: 500; vertical-align: bottom; border: 0;">AgSoln</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+                        <!--[if mso]>
+                        </v:textbox>
+                        </v:rect>
+                        <![endif]-->
+                    </td>
+                </tr>
 
-        </div>
-    </div>
+                <!-- Content -->
+                <tr>
+                    <td style="padding: 0 40px; border: 0;">
+                        <h2 style="margin: 0 0 30px 0; font-size: 24px; color: #333333; font-weight: 400; line-height: 1.2;">Hi <span th:text="${userName}">first_name</span>,</h2>
+                        <p style="margin: 0 0 30px 0; font-size: 16px; color: #333333; line-height: 1.6;">Please click the link below to verify your email</p>
+                    </td>
+                </tr>
 
-    <!-- Content -->
-    <div style="padding: 0 40px;">
-        <h2 style="margin: 0 0 30px 0; font-size: 24px; color: #333333; font-weight: 400;">Hi <span
-                th:text="${userName}">first_name</span>,</h2>
-        <p style="margin: 0 0 30px 0; font-size: 16px; color: #333333; line-height: 1.6;">
-            Please click the link below to verify your email
-        </p>
+                <!-- Button -->
+                <tr>
+                    <td style="text-align: center; padding: 10px 40px 40px 40px; border: 0;">
+                        <!--[if mso]>
+                        <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" style="height:50px;v-text-anchor:middle;width:200px;" arcsize="24%" stroke="false" fillcolor="#000000">
+                            <w:anchorlock/>
+                            <div style="color:#ffffff;font-family:sans-serif;font-size:16px;font-weight:500;text-align:center;">Confirm your Email</div>
+                        </v:roundrect>
+                        <![endif]-->
+                        <!--[if !mso]><!-->
+                        <a th:href="${confirmationUrl}" href="#" style="display: inline-block; background-color: #000000; color: #ffffff; text-decoration: none; padding: 16px 60px; border-radius: 12px; font-size: 16px; font-weight: 500; line-height: 1; mso-hide: all;">Confirm your Email</a>
+                        <!--<![endif]-->
+                    </td>
+                </tr>
 
-        <div style="text-align: center; margin: 40px 0;">
-            <a th:href="${confirmationUrl}"
-               style="display: inline-block; background-color: #000000; color: #ffffff; text-decoration: none; padding: 16px 60px; border-radius: 12px; font-size: 16px; font-weight: 500;">Confirm
-                your Email</a>
-        </div>
+                <!-- Footer Message -->
+                <tr>
+                    <td style="padding: 0 40px; border: 0;">
+                        <p style="margin: 0 0 10px 0; font-size: 16px; color: #333333; line-height: 1.6;">
+                            If you didn't request this email, you can safely ignore it or contact us at
+                            <span style="color: #000000; font-weight: 600;">support@agsoln.com</span>
+                        </p>
+                    </td>
+                </tr>
 
-        <p style="margin: 0 0 10px 0; font-size: 16px; color: #333333; line-height: 1.6;">
-            If you didn't request this email, you can safely ignore it or contact us at
-            <span style="color: #000000; font-weight: 600;">support@agsoln.com</span>
-        </p>
-
-        <div style="font-size: 14px; color: #666666; margin-top: 30px;">
-            <p style="margin: 0;">Best Regards,</p>
-            <p style="margin: 0; color: #000000; font-weight: 500;">AgSoln team.</p>
-        </div>
-    </div>
-</div>
+                <!-- Signature -->
+                <tr>
+                    <td style="padding: 30px 40px 40px 40px; border: 0;">
+                        <p style="margin: 0 0 5px 0; font-size: 14px; color: #666666; line-height: 1.4;">Best Regards,</p>
+                        <p style="margin: 0; font-size: 14px; color: #000000; font-weight: 500; line-height: 1.4;">AgSoln team.</p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
 </body>
 </html>

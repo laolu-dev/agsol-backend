@@ -60,7 +60,7 @@ public class FarmController {
         return ResponseEntity.ok(response);
     }
 
-    @PutMapping("/{id}")
+    @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<FarmDTO>> updateFarm(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateFarmRequest request
