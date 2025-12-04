@@ -8,27 +8,22 @@ import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.models.GeoFile;
-import com.tmdc.agsol.models.OtpCode;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
-import com.tmdc.agsol.repositories.OtpRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class AuthenticationService {
-    private final AuthenticationRepository repository;
-    private final OtpRepository otpRepository;
+    private final OtpService otpService;
     private final EmailService emailService;
     private final VerificationTokenService verificationTokenService;
+    private final AuthenticationRepository repository;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -64,16 +59,14 @@ public class AuthenticationService {
     @Transactional
     public FarmerDTO confirmEmail(String token) {
         // Validate token
-        if (!verificationTokenService.confirmToken(token)) {
+        if (!verificationTokenService.confirmToken(token))
             throw new ValidationException("Invalid or expired verification token");
-        }
 
         // Get user from token
         Farmer user = verificationTokenService.getUserFromToken(token);
 
-        if (user.isEmailVerified()) {
+        if (user.isEmailVerified())
             throw new ValidationException("Email already verified");
-        }
 
         // Mark user email as verified
         user.setEmailVerified(true);
@@ -83,63 +76,42 @@ public class AuthenticationService {
         return mapToDto(repository.save(user));
     }
 
-    // Resend Verification OTP
-    @Transactional
-    public void resendLoginOtp(ResendCodeRequest request) {
-        Farmer user = repository.findByEmail(request.email())
-                .orElseThrow(() -> new NotFoundException("User not found"));
-
-        if (!user.isEmailVerified()) {
-            throw new UnauthorizedException("Please verify your email first");
-        }
-
-        if (!user.isAccountEnabled()) {
-            throw new UnauthorizedException("Account is deactivated. Please contact support.");
-        }
-
-        List<OtpCode> expiredCodes = otpRepository.findByEmail(request.email());
-        otpRepository.deleteAll(expiredCodes);
-
-        String otpCode = generateOTP();
-        OtpCode otp = OtpCode.builder()
-                .email(request.email())
-                .otpCode(otpCode)
-                .verified(false)
-                .build();
-
-        otpRepository.save(otp);
-        emailService.sendVerificationEmail(request.email(), user.getFirstName(), otpCode);
-    }
-
     // Request Login OTP
     @Transactional
     public void sendOtpCode(LoginRequest request) {
         Farmer user = repository.findByEmail(request.email())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        if (!user.isEmailVerified()) {
+        if (!user.isEmailVerified())
             throw new UnauthorizedException("Please verify your email first");
-        }
 
-        if (!user.isAccountEnabled()) {
+        if (!user.isAccountEnabled())
             throw new UnauthorizedException("Account is deactivated. Please contact support.");
-        }
 
-        // Delete old login OTPs
-        List<OtpCode> expiredOtp = otpRepository.findByEmail(request.email());
-        otpRepository.deleteAll(expiredOtp);
+        String otpCode = otpService.generateCode(request.email())
+                .getOtpCode();
 
-        // Generate new OTP
-        String otpCode = generateOTP();
-        OtpCode otp = OtpCode.builder()
-                .email(request.email())
-                .otpCode(otpCode)
-                .verified(false)
-                .build();
-
-        otpRepository.save(otp);
         emailService.sendOtp(request.email(), user.getFirstName(), otpCode);
     }
+
+    // Resend Verification OTP
+    @Transactional
+    public void resendLoginOtp(ResendCodeRequest request) {
+        Farmer user = repository.findByEmail(request.email())
+                .orElseThrow(() -> new NotFoundException("User not found"));
+
+        if (!user.isEmailVerified())
+            throw new UnauthorizedException("Please verify your email first");
+
+        if (!user.isAccountEnabled())
+            throw new UnauthorizedException("Account is deactivated. Please contact support.");
+
+        String otpCode = otpService.generateCode(request.email())
+                .getOtpCode();
+
+        emailService.sendVerificationEmail(request.email(), user.getFirstName(), otpCode);
+    }
+
 
     // Verify Login OTP
     @Transactional
@@ -147,17 +119,7 @@ public class AuthenticationService {
         Farmer user = repository.findByEmail(request.email())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        OtpCode otp = otpRepository.findByEmailAndOtpCode(request.email(), request.code())
-                .orElseThrow(() -> new NotFoundException("Invalid OTP code"));
-
-        if (otp.isExpired()) {
-            throw new ValidationException("OTP code has expired. Please request a new one.");
-        }
-
-        // Mark OTP as verified
-        otp.setVerified(true);
-        otp.setVerifiedAt(LocalDateTime.now());
-        otpRepository.save(otp);
+        otpService.verifyCode(request.email(), request.code());
 
         // Update last login time
         user.setLastLoginAt(Instant.now());
@@ -222,13 +184,6 @@ public class AuthenticationService {
         user.setAccountEnabled(false);
 
         repository.save(user);
-    }
-
-    // Helper method to generate 4-digit OTP
-    private String generateOTP() {
-        Random random = new Random();
-        int otp = 1000 + random.nextInt(9000);
-        return String.valueOf(otp);
     }
 
     private String generateConfirmationUrl(String token) {

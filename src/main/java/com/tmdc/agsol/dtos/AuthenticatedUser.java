@@ -1,7 +1,9 @@
 package com.tmdc.agsol.dtos;
 
+import java.util.UUID;
+
 public record AuthenticatedUser(
-        Long id,
+        UUID id,
         String email,
         boolean emailVerified,
         boolean accountEnabled

@@ -35,7 +35,7 @@ public class VerificationTokenService {
         VerificationToken verificationToken = VerificationToken.builder()
                 .token(token)
                 .farmer(farmer)
-                .expiryDate(LocalDateTime.now().plusMinutes(5))
+                .expiryDate(LocalDateTime.now().plusHours(expiryHours))
                 .build();
 
         tokenRepository.save(verificationToken);

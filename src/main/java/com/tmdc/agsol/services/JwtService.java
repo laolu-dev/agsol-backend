@@ -40,7 +40,7 @@ public class JwtService {
 
     public String generateToken(UUID id, String email, boolean isVerified, boolean isEnabled) {
         Map<String, Object> claims = new HashMap<>();
-        claims.put("userId", id);
+        claims.put("userId", id.toString()); // Convert to String
         claims.put("emailVerified", isVerified);
         claims.put("accountEnabled", isEnabled);
         return buildToken(claims, email);
@@ -73,8 +73,9 @@ public class JwtService {
         return expiration.isBefore(Instant.now());
     }
 
-    public Long extractUserId(String token) {
-        return extractClaim(token, claims -> claims.get("userId", Long.class));
+    public UUID extractUserId(String token) {
+        String userIdStr = extractClaim(token, claims -> claims.get("userId", String.class));
+        return UUID.fromString(userIdStr);
     }
 
     public boolean extractIsEmailVerified(String token) {
