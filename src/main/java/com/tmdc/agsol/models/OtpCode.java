@@ -1,6 +1,5 @@
 package com.tmdc.agsol.models;
 
-import com.tmdc.agsol.enums.OtpType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -9,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Data
@@ -16,16 +16,16 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 @Table(name = "otp_code")
-public class OtpEntity {
+public class OtpCode {
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
     @Column(nullable = false)
     private String email;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 4)
     private String otpCode;
-
-    @Enumerated(EnumType.STRING)
-    private OtpType otpType;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
@@ -36,13 +36,12 @@ public class OtpEntity {
     @Column(nullable = false)
     private boolean verified = false;
 
-    @Column
     private LocalDateTime verifiedAt;
 
     @PrePersist
     public void prePersist() {
         createdAt = LocalDateTime.now();
-        expiresAt = createdAt.plusMinutes(5); // OTP valid for 5 minutes
+        expiresAt = createdAt.plusMinutes(5);
     }
 
     public boolean isExpired() {

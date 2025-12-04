@@ -15,14 +15,17 @@ import java.io.IOException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-//    @ExceptionHandler(RuntimeException.class)
-//    public ResponseEntity<ApiResponse> handleRuntimeException(RuntimeException ex) {
-//        ApiResponse response = ApiResponse.builder()
-//                .success(false)
-//                .message(ex.getMessage())
-//                .build();
-//        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-//    }
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ApiResponse<Object>> handleRuntimeException(RuntimeException ex) {
+        final ApiResponse<Object> response = ApiResponse.builder()
+                .status(ApiStatus.ERROR)
+                .message(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(response);
+    }
 
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ApiResponse<Object>> handleNotFoundException(NotFoundException ex) {

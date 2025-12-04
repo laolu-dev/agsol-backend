@@ -1,6 +1,5 @@
 package com.tmdc.agsol.models;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,7 +17,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @Table(name = "farmer")
-public class FarmerEntity {
+public class Farmer {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -47,7 +46,7 @@ public class FarmerEntity {
 
     @OneToMany(mappedBy = "owner", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    private List<FarmEntity> farms = new ArrayList<>();
+    private List<Farm> farms = new ArrayList<>();
 
     @PrePersist
     public void prePersist() {

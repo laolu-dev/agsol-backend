@@ -3,8 +3,8 @@ package com.tmdc.agsol.services;
 import com.tmdc.agsol.dtos.GeoFileDTO;
 import com.tmdc.agsol.exception.BadRequestException;
 import com.tmdc.agsol.exception.NotFoundException;
-import com.tmdc.agsol.models.FarmEntity;
-import com.tmdc.agsol.models.GeoFileEntity;
+import com.tmdc.agsol.models.Farm;
+import com.tmdc.agsol.models.GeoFile;
 import com.tmdc.agsol.repositories.FarmRepository;
 import com.tmdc.agsol.repositories.GeoFileRepository;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ public class GeoFileService {
 
     @Transactional
     public GeoFileDTO uploadFile(UUID farmId, MultipartFile file) throws IOException {
-        FarmEntity farm = getFarmOrThrow(farmId);
+        Farm farm = getFarmOrThrow(farmId);
 
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded file is empty or missing");
@@ -36,7 +36,7 @@ public class GeoFileService {
         String filename = Objects.requireNonNull(file.getOriginalFilename());
         String fileType = getFileExtension(filename);
 
-        GeoFileEntity geoFile = GeoFileEntity.builder()
+        GeoFile geoFile = GeoFile.builder()
                 .farm(farm)
                 .filename(filename)
                 .fileType(fileType)
@@ -49,7 +49,7 @@ public class GeoFileService {
 
     @Transactional
     public void deleteFile(UUID fileId) {
-        GeoFileEntity file = getFileOrThrow(fileId);
+        GeoFile file = getFileOrThrow(fileId);
         geoFileRepository.delete(file);
     }
 
@@ -61,12 +61,12 @@ public class GeoFileService {
                 .toList();
     }
 
-    private FarmEntity getFarmOrThrow(UUID farmId) {
+    private Farm getFarmOrThrow(UUID farmId) {
         return farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
     }
 
-    private GeoFileEntity getFileOrThrow(UUID fileId) {
+    private GeoFile getFileOrThrow(UUID fileId) {
         return geoFileRepository.findById(fileId)
                 .orElseThrow(() -> new NotFoundException("GeoFile not found"));
     }
@@ -77,7 +77,7 @@ public class GeoFileService {
         return ext == null ? "" : ext.toLowerCase();
     }
 
-    private GeoFileDTO mapToDto(GeoFileEntity file) {
+    private GeoFileDTO mapToDto(GeoFile file) {
         return new GeoFileDTO(
                 file.getId(),
                 file.getFilename(),

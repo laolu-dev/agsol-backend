@@ -1,20 +1,18 @@
 package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.dtos.*;
-import com.tmdc.agsol.enums.OtpType;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
-import com.tmdc.agsol.models.FarmEntity;
-import com.tmdc.agsol.models.FarmerEntity;
-import com.tmdc.agsol.models.GeoFileEntity;
-import com.tmdc.agsol.models.OtpEntity;
+import com.tmdc.agsol.models.Farm;
+import com.tmdc.agsol.models.Farmer;
+import com.tmdc.agsol.models.GeoFile;
+import com.tmdc.agsol.models.OtpCode;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
 import com.tmdc.agsol.repositories.OtpRepository;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +25,13 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class AuthenticationService {
-    private static final Logger logger = LoggerFactory.getLogger(AuthenticationService.class);
     private final AuthenticationRepository repository;
     private final OtpRepository otpRepository;
     private final EmailService emailService;
+    private final VerificationTokenService verificationTokenService;
+
+    @Value("${app.base-url}")
+    private String baseUrl;
 
     // Sign Up
     @Transactional
@@ -39,54 +40,40 @@ public class AuthenticationService {
             throw new ResourceAlreadyExistsException("Email already exists");
         }
 
-        FarmerEntity user = FarmerEntity.builder()
+        Farmer user = Farmer.builder()
                 .firstName(request.firstName())
                 .surname(request.surname())
                 .email(request.email())
                 .build();
+
         repository.save(user);
 
-        String otpCode = generateOTP();
-        OtpEntity otp = OtpEntity.builder()
-                .email(request.email())
-                .otpCode(otpCode)
-                .otpType(OtpType.EMAIL_VERIFICATION)
-                .build();
-        otpRepository.save(otp);
+        String token = verificationTokenService.generateToken(user);
+        String confirmationUrl = generateConfirmationUrl(token);
 
-        emailService.sendEmailConfirmation(
+        emailService.sendVerificationEmail(
                 request.email(),
                 request.firstName(),
-                "",
-                OtpType.EMAIL_VERIFICATION)
-        ;
+                confirmationUrl
+        );
 
         return mapToDto(user);
     }
 
-
-    // Verify Email
+    //    // Verify Email
     @Transactional
-    public FarmerDTO verifyEmail(VerifyOtpRequest request) {
-        FarmerEntity user = repository.findByEmail(request.email())
-                .orElseThrow(() -> new NotFoundException("Email not found"));
+    public FarmerDTO confirmEmail(String token) {
+        // Validate token
+        if (!verificationTokenService.confirmToken(token)) {
+            throw new ValidationException("Invalid or expired verification token");
+        }
+
+        // Get user from token
+        Farmer user = verificationTokenService.getUserFromToken(token);
 
         if (user.isEmailVerified()) {
             throw new ValidationException("Email already verified");
         }
-
-        OtpEntity otp = otpRepository.findByEmailAndOtpCodeAndOtpType(
-                        request.email(), request.code(), OtpType.EMAIL_VERIFICATION)
-                .orElseThrow(() -> new NotFoundException("Invalid OTP code"));
-
-        if (otp.isExpired()) {
-            throw new ValidationException("OTP code has expired. Please request a new one.");
-        }
-
-        // Mark OTP as verified
-        otp.setVerified(true);
-        otp.setVerifiedAt(LocalDateTime.now());
-        otpRepository.save(otp);
 
         // Mark user email as verified
         user.setEmailVerified(true);
@@ -98,34 +85,36 @@ public class AuthenticationService {
 
     // Resend Verification OTP
     @Transactional
-    public void resendVerificationOTP(ResendCodeRequest request) {
-        FarmerEntity user = repository.findByEmail(request.email())
+    public void resendLoginOtp(ResendCodeRequest request) {
+        Farmer user = repository.findByEmail(request.email())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        if (user.isEmailVerified()) {
-            throw new ValidationException("Email already verified");
+        if (!user.isEmailVerified()) {
+            throw new UnauthorizedException("Please verify your email first");
         }
 
-        List<OtpEntity> expiredCodes = otpRepository.findByEmailAndOtpType(
-                request.email(), OtpType.EMAIL_VERIFICATION);
+        if (!user.isAccountEnabled()) {
+            throw new UnauthorizedException("Account is deactivated. Please contact support.");
+        }
+
+        List<OtpCode> expiredCodes = otpRepository.findByEmail(request.email());
         otpRepository.deleteAll(expiredCodes);
 
         String otpCode = generateOTP();
-        OtpEntity otp = OtpEntity.builder()
+        OtpCode otp = OtpCode.builder()
                 .email(request.email())
                 .otpCode(otpCode)
-                .otpType(OtpType.EMAIL_VERIFICATION)
                 .verified(false)
                 .build();
 
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.email(), user.getFirstName(), otpCode, OtpType.EMAIL_VERIFICATION);
+        emailService.sendVerificationEmail(request.email(), user.getFirstName(), otpCode);
     }
 
     // Request Login OTP
     @Transactional
-    public void sendLoginOtp(LoginRequest request) {
-        FarmerEntity user = repository.findByEmail(request.email())
+    public void sendOtpCode(LoginRequest request) {
+        Farmer user = repository.findByEmail(request.email())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
         if (!user.isEmailVerified()) {
@@ -137,31 +126,28 @@ public class AuthenticationService {
         }
 
         // Delete old login OTPs
-        List<OtpEntity> expiredOtp = otpRepository.findByEmailAndOtpType(
-                request.email(), OtpType.LOGIN);
+        List<OtpCode> expiredOtp = otpRepository.findByEmail(request.email());
         otpRepository.deleteAll(expiredOtp);
 
         // Generate new OTP
         String otpCode = generateOTP();
-        OtpEntity otp = OtpEntity.builder()
+        OtpCode otp = OtpCode.builder()
                 .email(request.email())
                 .otpCode(otpCode)
-                .otpType(OtpType.LOGIN)
                 .verified(false)
                 .build();
 
         otpRepository.save(otp);
-        emailService.sendOtpEmail(request.email(), user.getFirstName(), otpCode, OtpType.LOGIN);
+        emailService.sendOtp(request.email(), user.getFirstName(), otpCode);
     }
 
     // Verify Login OTP
     @Transactional
-    public FarmerDTO verifyLoginOtpCode(VerifyOtpRequest request) {
-        FarmerEntity user = repository.findByEmail(request.email())
+    public FarmerDTO verifyOtpCode(VerifyOtpRequest request) {
+        Farmer user = repository.findByEmail(request.email())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        OtpEntity otp = otpRepository.findByEmailAndOtpCodeAndOtpType(
-                        request.email(), request.code(), OtpType.EMAIL_VERIFICATION)
+        OtpCode otp = otpRepository.findByEmailAndOtpCode(request.email(), request.code())
                 .orElseThrow(() -> new NotFoundException("Invalid OTP code"));
 
         if (otp.isExpired()) {
@@ -183,7 +169,7 @@ public class AuthenticationService {
 
     // Get User Profile
     public FarmerDTO getUserProfile(UUID id) {
-        FarmerEntity user = repository.findById(id)
+        Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
         return mapToDto(user);
@@ -231,7 +217,7 @@ public class AuthenticationService {
     //  Deactivate Account
     @Transactional
     public void deactivateAccount(UUID id) {
-        FarmerEntity user = repository.findById(id)
+        Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setAccountEnabled(false);
 
@@ -245,7 +231,11 @@ public class AuthenticationService {
         return String.valueOf(otp);
     }
 
-    private FarmerDTO mapToDto(FarmerEntity farmer) {
+    private String generateConfirmationUrl(String token) {
+        return baseUrl + "/#/confirm-email?token=" + token;
+    }
+
+    private FarmerDTO mapToDto(Farmer farmer) {
         return new FarmerDTO(
                 farmer.getId(),
                 farmer.getFirstName(),
@@ -260,7 +250,7 @@ public class AuthenticationService {
         );
     }
 
-    private FarmDTO mapToFarmDto(FarmEntity farm) {
+    private FarmDTO mapToFarmDto(Farm farm) {
         return new FarmDTO(
                 farm.getId(),
                 farm.getName(),
@@ -272,7 +262,7 @@ public class AuthenticationService {
         );
     }
 
-    private GeoFileDTO mapToGeoFileDto(GeoFileEntity file) {
+    private GeoFileDTO mapToGeoFileDto(GeoFile file) {
         return new GeoFileDTO(
                 file.getId(),
                 file.getFilename(),

@@ -29,7 +29,7 @@ public class SecurityConfiguration {
                         // Public endpoints - no authentication required
                         .requestMatchers(
                                 "/api/v1/auth/sign-up",
-                                "/api/v1/auth/verify-email",
+                                "/api/v1/auth/confirm-email",
                                 "/api/v1/auth/resend-code",
                                 "/api/v1/auth/login/**",
                                 "/error"

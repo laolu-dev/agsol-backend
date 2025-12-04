@@ -25,16 +25,16 @@ public class AuthenticationController {
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
-                .message("User registered successfully. Please check your email for verification code.")
+                .message("User registered successfully. Please verify your email address.")
                 .data(user)
                 .build();
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PostMapping("/verify-email")
-    public ResponseEntity<ApiResponse<FarmerDTO>> verifyEmail(@Valid @RequestBody VerifyOtpRequest request) {
-        FarmerDTO user = authenticationService.verifyEmail(request);
+    @GetMapping("/confirm-email")
+    public ResponseEntity<ApiResponse<FarmerDTO>> confirmEmail(@RequestParam String token) {
+        FarmerDTO user = authenticationService.confirmEmail(token);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -44,22 +44,21 @@ public class AuthenticationController {
 
         return ResponseEntity.ok(response);
     }
-
     @PostMapping("/resend-code")
-    public ResponseEntity<ApiResponse<Void>> resendVerificationOTP(@Valid @RequestBody ResendCodeRequest request) {
-        authenticationService.resendVerificationOTP(request);
+    public ResponseEntity<ApiResponse<Void>> resendLoginCode(@Valid @RequestBody ResendCodeRequest request) {
+        authenticationService.resendLoginOtp(request);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
-                .message("Resent verification code. Check your email.")
+                .message("Resent Login code. Check your email.")
                 .build();
 
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/login/otp")
-    public ResponseEntity<ApiResponse<Void>> sendLoginOTP(@Valid @RequestBody LoginRequest request) {
-        authenticationService.sendLoginOtp(request);
+    public ResponseEntity<ApiResponse<Void>> sendLoginOtp(@Valid @RequestBody LoginRequest request) {
+        authenticationService.sendOtpCode(request);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
@@ -71,7 +70,7 @@ public class AuthenticationController {
 
     @PostMapping("/login/otp/verify")
     public ResponseEntity<ApiResponse<LoginResponse>> verifyLoginOTP(@Valid @RequestBody VerifyOtpRequest request) {
-        FarmerDTO user = authenticationService.verifyLoginOtpCode(request);
+        FarmerDTO user = authenticationService.verifyOtpCode(request);
 
         LoginResponse loginResponse = new LoginResponse(
                 jwtService.generateToken(
@@ -106,7 +105,7 @@ public class AuthenticationController {
         return ResponseEntity.ok(response);
     }
 
-    //    @PutMapping("/profile")
+//    @PutMapping("/profile")
 //    public ResponseEntity<ApiResponse<MyUserEntity>> updateUserProfile(
 //            @RequestParam String email,
 //            @Valid @RequestBody SignUpRequest request) {
@@ -121,7 +120,7 @@ public class AuthenticationController {
 //                    .body(ApiResponse.error("Failed to update profile", e.getMessage()));
 //        }
 //    }
-//
+
     @DeleteMapping("/profile/{id}")
     public ResponseEntity<ApiResponse<Void>> deactivateAccount(@PathVariable UUID id) {
         authenticationService.deactivateAccount(id);

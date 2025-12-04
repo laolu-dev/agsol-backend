@@ -1,6 +1,5 @@
 package com.tmdc.agsol.services;
 
-import com.tmdc.agsol.enums.OtpType;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -23,10 +22,10 @@ public class EmailService {
     private final JavaMailSender mailSender;
     private final TemplateEngine templateEngine;
 
-    @Value("${app.email.from:noreply@agsoln.com}")
+    @Value("${app.email.from}")
     private String fromEmail;
 
-    @Value("${app.email.reply-to:support@agsoln.com}")
+    @Value("${app.email.reply-to}")
     private String replyToEmail;
 
     /**
@@ -35,24 +34,22 @@ public class EmailService {
      * @param toEmail         Email address to send to
      * @param userName        User's display name
      * @param confirmationUrl URL for email verification
-     * @param type            Type of OTP operation
      */
     @Async
-    public void sendEmailConfirmation(
+    public void sendVerificationEmail(
             String toEmail,
             String userName,
-            String confirmationUrl,
-            OtpType type
+            String confirmationUrl
     ) {
         try {
             Context context = new Context();
             context.setVariable("userName", userName);
             context.setVariable("confirmationUrl", confirmationUrl);
 
-            String templateName = getTemplateName(type);
+            String templateName = "email-verification";
             String htmlBody = templateEngine.process(templateName, context);
 
-            sendEmail(toEmail, getEmailSubject(type), htmlBody);
+            sendEmail(toEmail, "AgSoln - Verify Your Email", htmlBody);
 
             log.info("Email confirmation sent successfully to: {}", toEmail);
             CompletableFuture.completedFuture(true);
@@ -69,14 +66,12 @@ public class EmailService {
      * @param toEmail  Email address to send to
      * @param userName User's display name
      * @param otpCode  The OTP code
-     * @param type     Type of OTP operation
      */
     @Async
-    public void sendOtpEmail(
+    public void sendOtp(
             String toEmail,
             String userName,
-            String otpCode,
-            OtpType type
+            String otpCode
     ) {
         try {
             validateOtpCode(otpCode);
@@ -86,16 +81,16 @@ public class EmailService {
             context.setVariable("otp", otpCode);
             context.setVariable("expiryMinutes", 5);
 
-            String templateName = getTemplateName(type);
+            String templateName = "login-otp";
             String htmlBody = templateEngine.process(templateName, context);
 
-            sendEmail(toEmail, getEmailSubject(type), htmlBody);
+            sendEmail(toEmail, "AgSoln - Login OTP Code", htmlBody);
 
-            log.info("OTP email sent successfully to: {} for type: {}", toEmail, type);
+            log.info("OTP email sent successfully to: {}", toEmail);
             CompletableFuture.completedFuture(true);
 
         } catch (Exception ex) {
-            log.error("Failed to send OTP email to: {} for type: {}", toEmail, type, ex);
+            log.error("Failed to send OTP email to: {}", toEmail, ex);
             CompletableFuture.completedFuture(false);
         }
     }
@@ -127,25 +122,5 @@ public class EmailService {
         if (otpCode == null || otpCode.length() != 4 || !otpCode.matches("\\d{4}")) {
             throw new IllegalArgumentException("OTP code must be exactly 4 digits");
         }
-    }
-
-    /**
-     * Gets the appropriate template name based on OTP type
-     */
-    private String getTemplateName(OtpType otpType) {
-        return switch (otpType) {
-            case EMAIL_VERIFICATION -> "email-verification-otp";
-            case LOGIN -> "login-otp";
-        };
-    }
-
-    /**
-     * Gets the email subject based on OTP type
-     */
-    private String getEmailSubject(OtpType otpType) {
-        return switch (otpType) {
-            case EMAIL_VERIFICATION -> "AgSoln - Verify Your Email";
-            case LOGIN -> "AgSoln - Login OTP Code";
-        };
     }
 }

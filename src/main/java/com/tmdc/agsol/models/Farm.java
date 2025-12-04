@@ -1,8 +1,6 @@
 package com.tmdc.agsol.models;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,7 +16,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @Table(name = "farm")
-public class FarmEntity {
+public class Farm {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -31,9 +29,9 @@ public class FarmEntity {
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    private List<GeoFileEntity> files = new ArrayList<>();
+    private List<GeoFile> files = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
-    private FarmerEntity owner;
+    private Farmer owner;
 }

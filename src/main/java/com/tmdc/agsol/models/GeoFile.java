@@ -15,7 +15,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @Table(name = "geo_files")
-public class GeoFileEntity {
+public class GeoFile {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -35,5 +35,5 @@ public class GeoFileEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "farm_id", nullable = false)
-    private FarmEntity farm;
+    private Farm farm;
 }
