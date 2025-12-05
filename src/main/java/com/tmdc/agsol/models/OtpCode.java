@@ -34,12 +34,13 @@ public class OtpCode {
     private LocalDateTime expiresAt;
 
     @Column(nullable = false)
-    private boolean verified = false;
+    private boolean verified;
 
     private LocalDateTime verifiedAt;
 
     @PrePersist
     public void prePersist() {
+        verified = false;
         createdAt = LocalDateTime.now();
         expiresAt = createdAt.plusMinutes(5);
     }

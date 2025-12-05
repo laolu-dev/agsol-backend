@@ -32,10 +32,10 @@ public class Farmer {
     private String email;
 
     @Column(nullable = false)
-    private boolean emailVerified = false;
+    private boolean emailVerified;
 
     @Column(nullable = false)
-    private boolean accountEnabled = false;
+    private boolean accountEnabled;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -51,5 +51,7 @@ public class Farmer {
     @PrePersist
     public void prePersist() {
         createdAt = Instant.now();
+        emailVerified = false;
+        accountEnabled = false;
     }
 }

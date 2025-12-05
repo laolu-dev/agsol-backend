@@ -54,6 +54,7 @@ public class GeoFileService {
     }
 
     // TODO: Implement Pagination
+    @Transactional
     public List<GeoFileDTO> getFilesByFarm(UUID farmId) {
         return geoFileRepository.findByFarmId(farmId)
                 .stream()
@@ -61,16 +62,16 @@ public class GeoFileService {
                 .toList();
     }
 
-    private Farm getFarmOrThrow(UUID farmId) {
-        return farmRepository.findById(farmId)
-                .orElseThrow(() -> new NotFoundException("Farm not found"));
-    }
-
-    private GeoFile getFileOrThrow(UUID fileId) {
+    @Transactional
+    public GeoFile getFileOrThrow(UUID fileId) {
         return geoFileRepository.findById(fileId)
                 .orElseThrow(() -> new NotFoundException("GeoFile not found"));
     }
 
+    private Farm getFarmOrThrow(UUID farmId) {
+        return farmRepository.findById(farmId)
+                .orElseThrow(() -> new NotFoundException("Farm not found"));
+    }
 
     private String getFileExtension(String filename) {
         String ext = StringUtils.getFilenameExtension(filename);
