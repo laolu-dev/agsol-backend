@@ -5,9 +5,13 @@ import java.util.UUID;
 
 public record GeoFileDTO(
         UUID id,
-        String fileName,
+        UUID farmId,
+        String name,
+        String description,
         String fileType,
-        byte[] fileContent,
-        LocalDateTime uploadedAt
+        String originalFileName,
+        Integer featureCount,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt
 ) {
 }

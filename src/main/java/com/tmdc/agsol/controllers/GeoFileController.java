@@ -3,9 +3,11 @@ package com.tmdc.agsol.controllers;
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.dtos.GeoFileDTO;
 import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.exception.InternalServerException;
 import com.tmdc.agsol.services.GeoFileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,34 +22,39 @@ import java.util.UUID;
 public class GeoFileController {
     private final GeoFileService geoFileService;
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<GeoFileDTO>> uploadFile(
             @PathVariable UUID farmId,
             @RequestParam("file") MultipartFile uploadedFile
     ) throws IOException {
-        GeoFileDTO file = geoFileService.uploadFile(farmId, uploadedFile);
+        try {
+            GeoFileDTO file = geoFileService.uploadFile(farmId, uploadedFile);
 
-        ApiResponse<GeoFileDTO> response = ApiResponse.<GeoFileDTO>builder()
-                .status(ApiStatus.SUCCESS)
-                .message("File uploaded successfully")
-                .data(file)
-                .build();
+            ApiResponse<GeoFileDTO> response = ApiResponse.<GeoFileDTO>builder()
+                    .status(ApiStatus.SUCCESS)
+                    .message("File uploaded successfully")
+                    .data(file)
+                    .build();
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (Exception e) {
+            throw new InternalServerException(e.getMessage());
+        }
+
     }
 
-    @GetMapping
-    public ResponseEntity<ApiResponse<List<GeoFileDTO>>> getFilesByFarm(@PathVariable UUID farmId) {
-        List<GeoFileDTO> files = geoFileService.getFilesByFarm(farmId);
-
-        ApiResponse<List<GeoFileDTO>> response = ApiResponse.<List<GeoFileDTO>>builder()
-                .status(ApiStatus.SUCCESS)
-                .message("Files retrieved successfully")
-                .data(files)
-                .build();
-
-        return ResponseEntity.ok(response);
-    }
+//    @GetMapping
+//    public ResponseEntity<ApiResponse<List<GeoFileDTO>>> getFilesByFarm(@PathVariable UUID farmId) {
+//        List<GeoFileDTO> files = geoFileService.getFilesByFarm(farmId);
+//
+//        ApiResponse<List<GeoFileDTO>> response = ApiResponse.<List<GeoFileDTO>>builder()
+//                .status(ApiStatus.SUCCESS)
+//                .message("Files retrieved successfully")
+//                .data(files)
+//                .build();
+//
+//        return ResponseEntity.ok(response);
+//    }
 
     //    @GetMapping("/{fileId}/download")
 //    public ResponseEntity<?> downloadFile(

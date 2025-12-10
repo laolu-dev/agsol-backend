@@ -220,10 +220,14 @@ public class AuthenticationService {
     private GeoFileDTO mapToGeoFileDto(GeoFile file) {
         return new GeoFileDTO(
                 file.getId(),
-                file.getFilename(),
+                file.getFarm().getId(),
+                file.getName(),
+                file.getDescription(),
                 file.getFileType(),
-                file.getFileContent(),
-                file.getUploadedAt()
+                file.getOriginalFileName(),
+                file.getFeatureCount(),
+                file.getCreatedAt(),
+                file.getUpdatedAt()
         );
     }
 }

@@ -118,6 +118,13 @@
             <version>2.2.1</version>
         </dependency>
 
+        <!-- Apache Commons Lang - Security Fix -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+            <version>3.18.0</version>
+        </dependency>
+
         <!-- View Layer - Thymeleaf -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
