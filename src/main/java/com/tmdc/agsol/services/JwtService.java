@@ -18,8 +18,8 @@ public class JwtService {
     private final Duration jwtExpiration;
 
     public JwtService(
-            @Value("${security.jwt.secret-key}") String secret,
-            @Value("${security.jwt.expiration-time}") Duration expiration
+            @Value("${JWT_SECRET_KEY}") String secret,
+            @Value("${JWT_EXPIRATION}") Duration expiration
     ) {
         byte[] keyBytes = Base64.getDecoder().decode(secret);
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
