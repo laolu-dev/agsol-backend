@@ -185,6 +185,7 @@ public class GeoFileService {
         List<GeoFeature> features = new ArrayList<>();
         FeatureJSON featureJSON = new FeatureJSON();
 
+
         try (InputStream is = file.getInputStream()) {
             Object parsed = featureJSON.readFeatureCollection(is);
             if (parsed instanceof SimpleFeatureCollection collection) {
