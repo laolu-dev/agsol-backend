@@ -259,9 +259,6 @@ public class GeoFileService {
             if (simpleFeature.getAttribute("name") != null) {
                 geoFeature.setName(simpleFeature.getAttribute("name").toString());
             }
-            if (simpleFeature.getAttribute("description") != null) {
-                geoFeature.setDescription(simpleFeature.getAttribute("description").toString());
-            }
 
             Map<String, Object> properties = new HashMap<>();
             simpleFeature.getProperties().forEach(prop -> {
@@ -426,9 +423,11 @@ public class GeoFileService {
                 file.getId(),
                 file.getFarm().getId(),
                 file.getName(),
-                file.getDescription(),
                 file.getFileType(),
                 file.getOriginalFileName(),
+                file.getDescription(),
+                file.getGeometry(),
+                file.getBoundingBox(),
                 file.getFeatureCount(),
                 file.getCreatedAt(),
                 file.getUpdatedAt()

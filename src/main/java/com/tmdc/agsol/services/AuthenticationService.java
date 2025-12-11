@@ -222,9 +222,11 @@ public class AuthenticationService {
                 file.getId(),
                 file.getFarm().getId(),
                 file.getName(),
-                file.getDescription(),
                 file.getFileType(),
                 file.getOriginalFileName(),
+                file.getDescription(),
+                file.getGeometry(),
+                file.getBoundingBox(),
                 file.getFeatureCount(),
                 file.getCreatedAt(),
                 file.getUpdatedAt()
