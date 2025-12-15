@@ -8,7 +8,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.security.Key;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -18,7 +17,7 @@ import java.util.function.Function;
 public class JwtService {
     private final Key signingKey;
     private final JwtParser jwtParser;
-    private final Duration jwtExpiration;
+    private final Long jwtExpiration;
 
     public JwtService(JwtProperties properties) {
         byte[] keyBytes = Base64.getDecoder()
@@ -55,7 +54,7 @@ public class JwtService {
 
     public String buildToken(Map<String, Object> extraClaims, String email) {
         Instant now = Instant.now();
-        Instant expiry = now.plus(jwtExpiration);
+        Instant expiry = now.plusMillis(jwtExpiration);
 
         return Jwts.builder()
                 .setClaims(extraClaims)

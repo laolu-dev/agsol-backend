@@ -21,6 +21,5 @@ public class JwtProperties {
      * Token validity duration
      * Example: 24h, 15m, 7d
      */
-    @NotNull
-    private Duration expirationTime;
+    private Long expirationTime;
 }
