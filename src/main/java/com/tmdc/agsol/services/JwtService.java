@@ -1,8 +1,10 @@
 package com.tmdc.agsol.services;
 
+import com.tmdc.agsol.config.JwtProperties;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Value;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.security.Key;
@@ -11,31 +13,36 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 
+@Slf4j
 @Service
 public class JwtService {
     private final Key signingKey;
     private final JwtParser jwtParser;
     private final Duration jwtExpiration;
 
-    public JwtService(
-            @Value("${jwt.secret.key}") String secret,
-            @Value("${jwt.expiration-time}") Duration expiration
-    ) {
-        byte[] keyBytes = Base64.getDecoder().decode(secret);
+    public JwtService(JwtProperties properties) {
+        byte[] keyBytes = Base64.getDecoder()
+                .decode(properties.getSecretKey());
+
+        if (keyBytes.length < 32) {
+            throw new IllegalArgumentException(
+                    "JWT secret key must be at least 256 bits (32 bytes) after Base64 decoding."
+            );
+        }
+
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+
         this.jwtParser = Jwts.parserBuilder()
                 .setSigningKey(signingKey)
+                .setAllowedClockSkewSeconds(60)
                 .build();
-        this.jwtExpiration = expiration;
+
+        this.jwtExpiration = properties.getExpirationTime();
     }
 
-    public String extractEmail(String token) {
-        return extractClaim(token, Claims::getSubject);
-    }
-
-    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = extractAllClaims(token);
-        return claimsResolver.apply(claims);
+    @PostConstruct
+    public void init() {
+        log.info("JwtService initialized with expiration: {}", jwtExpiration);
     }
 
     public String generateToken(UUID id, String email, boolean isVerified, boolean isEnabled) {
@@ -73,6 +80,10 @@ public class JwtService {
         return expiration.isBefore(Instant.now());
     }
 
+    public String extractEmail(String token) {
+        return extractClaim(token, Claims::getSubject);
+    }
+
     public UUID extractUserId(String token) {
         String userIdStr = extractClaim(token, claims -> claims.get("userId", String.class));
         return UUID.fromString(userIdStr);
@@ -90,7 +101,18 @@ public class JwtService {
         return extractClaim(token, Claims::getExpiration);
     }
 
+    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+        final Claims claims = extractAllClaims(token);
+        return claimsResolver.apply(claims);
+    }
+
+
     private Claims extractAllClaims(String token) {
-        return jwtParser.parseClaimsJws(token).getBody();
+        try {
+            return jwtParser.parseClaimsJws(token).getBody();
+        } catch (JwtException e) {
+            log.warn("Failed to parse JWT claims: {}", e.getMessage());
+            throw e;
+        }
     }
 }
