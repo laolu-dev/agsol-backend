@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -71,10 +70,7 @@ public class GeoFileController {
 //    }
 //
     @DeleteMapping("/{fileId}")
-    public ResponseEntity<ApiResponse<Void>> deleteFile(
-            @PathVariable UUID farmId,
-            @PathVariable UUID fileId
-    ) {
+    public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable UUID fileId) {
         geoFileService.deleteFile(fileId);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()

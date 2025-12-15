@@ -137,45 +137,6 @@ public class AuthenticationService {
         return mapToDto(user);
     }
 
-    // Update User Profile
-//    @Transactional
-//    public ApiResponse<MyUserEntity> updateUserProfile(String email, SignUpRequest request) {
-//        Optional<MyUserEntity> userOptional = repository.findByEmail(email);
-//        if (userOptional.isEmpty()) {
-//            return ApiResponse.error("User not found");
-//        }
-//
-//        MyUserEntity user = userOptional.get();
-//
-//        user.setFirstName(request.firstName());
-//        user.setSurname(request.surname());
-//
-//        // If email is changed, require re-verification
-//        if (!user.getEmail().equals(request.email())) {
-//            if (repository.existsByEmail(request.email())) {
-//                return ApiResponse.fail("Email already in use");
-//            }
-//            user.setEmail(request.email());
-//            user.setEmailVerified(false);
-//
-//            // Send verification OTP to new email
-//            String otpCode = generateOTP();
-//            OtpEntity otp = OtpEntity.builder()
-//                    .email(request.email())
-//                    .otpCode(otpCode)
-//                    .otpType(OtpType.EMAIL_VERIFICATION)
-//                    .verified(false)
-//                    .build();
-//
-//            otpRepository.save(otp);
-//            emailService.sendOtpEmail(request.email(), otpCode, OtpType.EMAIL_VERIFICATION);
-//        }
-//
-//        repository.save(user);
-//
-//        return ApiResponse.success("Profile updated successfully", user);
-//    }
-
     //  Deactivate Account
     @Transactional
     public void deactivateAccount(UUID id) {
@@ -224,12 +185,7 @@ public class AuthenticationService {
                 file.getName(),
                 file.getFileType(),
                 file.getOriginalFileName(),
-                file.getDescription(),
-                file.getGeometry(),
-                file.getBoundingBox(),
-                file.getFeatureCount(),
-                file.getCreatedAt(),
-                file.getUpdatedAt()
+                file.getCreatedAt()
         );
     }
 }

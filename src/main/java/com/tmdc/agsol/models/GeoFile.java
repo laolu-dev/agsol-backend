@@ -5,13 +5,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
-import org.locationtech.jts.geom.Geometry;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -29,35 +24,17 @@ public class GeoFile {
     @Column(nullable = false)
     private String name;
 
-    @Column(length = 1000)
-    private String description;
-
-    @Column(name = "geometry", columnDefinition = "geometry(Geometry,4326)")
-    private Geometry geometry;
-
     @Column(name = "file_type", nullable = false)
     private String fileType; // SHP, GEOJSON, KML
+
+    @Column(name = "storage_path", nullable = false)
+    private String storagePath;
 
     @Column(name = "original_file_name")
     private String originalFileName;
 
-    @JdbcTypeCode(value = SqlTypes.JSON)
-    @Column(name = "properties", columnDefinition = "jsonb")
-    private String properties; // Store feature properties as JSON
-
-    @Column(name = "feature_count")
-    private Integer featureCount;
-
-    @Column(name = "bounding_box", columnDefinition = "geometry(Polygon,4326)")
-    private Geometry boundingBox;
-
-    @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at")
-    private LocalDateTime updatedAt;
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "farm_id", nullable = false)

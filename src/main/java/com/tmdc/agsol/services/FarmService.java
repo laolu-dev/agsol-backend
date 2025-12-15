@@ -125,12 +125,7 @@ public class FarmService {
                 file.getName(),
                 file.getFileType(),
                 file.getOriginalFileName(),
-                file.getDescription(),
-                file.getGeometry(),
-                file.getBoundingBox(),
-                file.getFeatureCount(),
-                file.getCreatedAt(),
-                file.getUpdatedAt()
+                file.getCreatedAt()
         );
     }
 }
