@@ -1,26 +1,32 @@
 package com.tmdc.agsol.services;
 
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
+import com.sendgrid.Method;
+import com.sendgrid.Request;
+import com.sendgrid.Response;
+import com.sendgrid.SendGrid;
+import com.sendgrid.helpers.mail.Mail;
+import com.sendgrid.helpers.mail.objects.Content;
+import com.sendgrid.helpers.mail.objects.Email;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailService {
-    private final JavaMailSender mailSender;
+    //    private final JavaMailSender mailSender;
     private final TemplateEngine templateEngine;
+
+    @Value("${sendgrid.api.key}")
+    private String sendGridApiKey;
 
     @Value("${app.email.from}")
     private String fromEmail;
@@ -96,24 +102,50 @@ public class EmailService {
     }
 
     /**
-     * Core method to send emails
+     * Core method to send emails using SendGrid HTTP API
      */
-    private void sendEmail(String toEmail, String subject, String htmlBody) throws MessagingException {
-        MimeMessage message = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(
-                message,
-                MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
-                StandardCharsets.UTF_8.name()
-        );
+    private void sendEmail(String toEmail, String subject, String htmlBody) throws IOException {
+        Email from = new Email(fromEmail);
+        Email to = new Email(toEmail);
+        Content content = new Content("text/html", htmlBody);
+        Mail mail = new Mail(from, subject, to, content);
 
-        helper.setTo(toEmail);
-        helper.setSubject(subject);
-        helper.setText(htmlBody, true);
-        helper.setFrom(fromEmail);
-        helper.setReplyTo(replyToEmail);
+        // Optional: set reply-to
+        mail.setReplyTo(new Email(replyToEmail));
 
-        mailSender.send(message);
+        SendGrid sg = new SendGrid(sendGridApiKey);
+        Request request = new Request();
+
+        request.setMethod(Method.POST);
+        request.setEndpoint("mail/send");
+        request.setBody(mail.build());
+
+        Response response = sg.api(request);
+
+        if (response.getStatusCode() >= 400) {
+            throw new IOException("SendGrid API error: " + response.getStatusCode() + " - " + response.getBody());
+        }
     }
+
+//    /**
+//     * Core method to send emails
+//     */
+//    private void sendEmail(String toEmail, String subject, String htmlBody) throws MessagingException {
+//        MimeMessage message = mailSender.createMimeMessage();
+//        MimeMessageHelper helper = new MimeMessageHelper(
+//                message,
+//                MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+//                StandardCharsets.UTF_8.name()
+//        );
+//
+//        helper.setTo(toEmail);
+//        helper.setSubject(subject);
+//        helper.setText(htmlBody, true);
+//        helper.setFrom(fromEmail);
+//        helper.setReplyTo(replyToEmail);
+//
+//        mailSender.send(message);
+//    }
 
     /**
      * Validates OTP code format

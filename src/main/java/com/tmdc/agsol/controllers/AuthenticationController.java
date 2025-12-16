@@ -32,7 +32,7 @@ public class AuthenticationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @GetMapping("/confirm-email")
+    @PostMapping("/confirm-email")
     public ResponseEntity<ApiResponse<FarmerDTO>> confirmEmail(@RequestParam String token) {
         FarmerDTO user = authenticationService.confirmEmail(token);
 
