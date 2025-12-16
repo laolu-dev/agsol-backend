@@ -34,7 +34,7 @@ public class FarmController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @GetMapping("farmer/{id}")
+    @GetMapping("/farmer/{id}")
     public ResponseEntity<ApiResponse<List<FarmDTO>>> getAllFarmsByUser(@PathVariable UUID id) {
         List<FarmDTO> farms = farmService.getFarmsByFarmerId(id);
 
@@ -87,13 +87,4 @@ public class FarmController {
 
         return ResponseEntity.ok(response);
     }
-//
-//    @GetMapping("/search")
-//    public ResponseEntity<ApiResponse<List<FarmResponse>>> searchFarms(
-//            @RequestParam String userEmail,
-//            @RequestParam String query) {
-//        ApiResponse<List<FarmResponse>> response = farmService.searchFarms(userEmail, query);
-//        return ResponseEntity.ok(response);
-//    }
-
 }

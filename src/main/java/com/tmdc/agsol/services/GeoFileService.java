@@ -27,7 +27,7 @@ public class GeoFileService {
     public GeoFileDTO uploadFile(UUID farmId, MultipartFile file) throws IOException {
         String filename = file.getOriginalFilename();
         String fileType = detectType(file.getOriginalFilename());
-        String storagePath = "uploads/" + UUID.randomUUID() + "-" + file.getOriginalFilename();
+        String storagePath = "uploads/" + UUID.randomUUID() + "/" + file.getOriginalFilename();
         Farm farm = getFarmOrThrow(farmId);
 
         // Upload to Supabase Storage
@@ -64,8 +64,9 @@ public class GeoFileService {
     }
 
     @Transactional
-    public void deleteFile(UUID id) {
-        geoFileRepository.deleteById(id);
+    public void deleteFile(UUID farmId, UUID fileId) {
+        Farm farm = getFarmOrThrow(farmId);
+        geoFileRepository.deleteById(fileId);
     }
 
 

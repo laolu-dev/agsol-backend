@@ -42,19 +42,6 @@ public class GeoFileController {
 
     }
 
-//    @GetMapping
-//    public ResponseEntity<ApiResponse<List<GeoFileDTO>>> getFilesByFarm(@PathVariable UUID farmId) {
-//        List<GeoFileDTO> files = geoFileService.getFilesByFarm(farmId);
-//
-//        ApiResponse<List<GeoFileDTO>> response = ApiResponse.<List<GeoFileDTO>>builder()
-//                .status(ApiStatus.SUCCESS)
-//                .message("Files retrieved successfully")
-//                .data(files)
-//                .build();
-//
-//        return ResponseEntity.ok(response);
-//    }
-
     //    @GetMapping("/{fileId}/download")
 //    public ResponseEntity<?> downloadFile(
 //            @PathVariable Long farmId,
@@ -70,8 +57,11 @@ public class GeoFileController {
 //    }
 //
     @DeleteMapping("/{fileId}")
-    public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable UUID fileId) {
-        geoFileService.deleteFile(fileId);
+    public ResponseEntity<ApiResponse<Void>> deleteFile(
+            @PathVariable UUID farmId,
+            @PathVariable UUID fileId
+    ) {
+        geoFileService.deleteFile(farmId, fileId);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
