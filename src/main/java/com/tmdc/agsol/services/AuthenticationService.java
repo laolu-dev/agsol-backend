@@ -1,15 +1,19 @@
 package com.tmdc.agsol.services;
 
-import com.tmdc.agsol.dtos.*;
+import com.tmdc.agsol.config.AppHelper;
+import com.tmdc.agsol.dtos.FarmerDTO;
+import com.tmdc.agsol.enums.AccountStatus;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
-import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.models.GeoFile;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
+import com.tmdc.agsol.requests.*;
+import com.tmdc.agsol.responses.LoginResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,31 +21,39 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthenticationService {
     private final OtpService otpService;
+    private final JwtService jwtService;
     private final EmailService emailService;
     private final VerificationTokenService verificationTokenService;
     private final AuthenticationRepository repository;
+    private final AppHelper helper;
 
     @Value("${app.base-url}")
     private String baseUrl;
 
     // Sign Up
     @Transactional
-    public FarmerDTO signUp(SignUpRequest request) {
+    public FarmerDTO signUp(@Valid SignUpRequest request) {
+        // Validate email format
+        validateEmailFormat(request.email());
+
         if (repository.existsByEmail(request.email())) {
+            log.warn("Signup attempt with existing email: {}", request.email());
             throw new ResourceAlreadyExistsException("Email already exists");
         }
 
         Farmer user = Farmer.builder()
                 .firstName(request.firstName())
-                .surname(request.surname())
+                .lastName(request.lastName())
                 .email(request.email())
                 .build();
 
         repository.save(user);
+        log.info("New user registered: {}", user.getEmail());
 
         String token = verificationTokenService.generateToken(user);
         String confirmationUrl = generateConfirmationUrl(token);
@@ -52,80 +64,93 @@ public class AuthenticationService {
                 confirmationUrl
         );
 
-        return mapToDto(user);
+        return helper.mapToFarmerDTO(user);
     }
 
-    //    // Verify Email
+    @Transactional
+    public void resendVerificationEmail(@Valid ResendRequest request) {
+        Farmer user = repository.findByEmail(request.email())
+                .orElseThrow(() -> new NotFoundException("User not found"));
+
+        if (user.isEmailVerified()) {
+            throw new ValidationException("Email already verified");
+        }
+
+        String token = verificationTokenService.generateToken(user);
+        String confirmationUrl = generateConfirmationUrl(token);
+
+        emailService.sendVerificationEmail(request.email(), user.getFirstName(), confirmationUrl);
+    }
+
+    // Verify Email
     @Transactional
     public FarmerDTO confirmEmail(String token) {
-        // Validate token
-        if (!verificationTokenService.confirmToken(token))
-            throw new ValidationException("Invalid or expired verification token");
+        // Validate token and get farmer in one call
+        Farmer user = verificationTokenService.getFarmerFromToken(token);
 
-        // Get user from token
-        Farmer user = verificationTokenService.getUserFromToken(token);
-
-        if (user.isEmailVerified())
+        if (user.isEmailVerified()) {
+            log.warn("Duplicate email verification attempt for: {}", user.getEmail());
             throw new ValidationException("Email already verified");
+        }
 
         // Mark user email as verified
         user.setEmailVerified(true);
         user.setAccountEnabled(true);
         user.setEmailVerifiedAt(Instant.now());
+        user.setStatus(AccountStatus.ACTIVE);
 
-        return mapToDto(repository.save(user));
+        log.info("Email verified for user: {}", user.getEmail());
+        return helper.mapToFarmerDTO(repository.save(user));
     }
 
     // Request Login OTP
     @Transactional
-    public void sendOtpCode(LoginRequest request) {
-        Farmer user = repository.findByEmail(request.email())
-                .orElseThrow(() -> new NotFoundException("User not found"));
+    public void sendOtpCode(@Valid SendLoginOtpRequest request) {
+        Farmer user = validateUserForOtpLogin(request.email());
 
-        if (!user.isEmailVerified())
-            throw new UnauthorizedException("Please verify your email first");
-
-        if (!user.isAccountEnabled())
-            throw new UnauthorizedException("Account is deactivated. Please contact support.");
-
-        String otpCode = otpService.generateCode(request.email())
-                .getOtpCode();
+        String otpCode = otpService.generateCode(request.email()).getOtpCode();
 
         emailService.sendOtp(request.email(), user.getFirstName(), otpCode);
+        log.info("Login OTP sent to: {}", request.email());
     }
 
     // Resend Verification OTP
     @Transactional
-    public void resendLoginOtp(ResendCodeRequest request) {
-        Farmer user = repository.findByEmail(request.email())
-                .orElseThrow(() -> new NotFoundException("User not found"));
+    public void resendLoginOtp(@Valid ResendRequest request) {
+        Farmer user = validateUserForOtpLogin(request.email());
 
-        if (!user.isEmailVerified())
-            throw new UnauthorizedException("Please verify your email first");
+        String otpCode = otpService.generateCode(request.email()).getOtpCode();
 
-        if (!user.isAccountEnabled())
-            throw new UnauthorizedException("Account is deactivated. Please contact support.");
-
-        String otpCode = otpService.generateCode(request.email())
-                .getOtpCode();
-
-        emailService.sendVerificationEmail(request.email(), user.getFirstName(), otpCode);
+        emailService.sendOtp(request.email(), user.getFirstName(), otpCode); // FIXED
+        log.info("Login OTP resent to: {}", request.email());
     }
 
 
     // Verify Login OTP
     @Transactional
-    public FarmerDTO verifyOtpCode(VerifyOtpRequest request) {
+    public LoginResponse verifyOtpCode(@Valid VerifyLoginOtpRequest request) {
         Farmer user = repository.findByEmail(request.email())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        otpService.verifyCode(request.email(), request.code());
+        otpService.verifyCode(request.email(), request.otpCode());
 
         // Update last login time
         user.setLastLoginAt(Instant.now());
-        // TODO: Generate JWT token here if needed
+        String jwtToken = jwtService.generateToken(
+                user.getId(),
+                user.getEmail(),
+                user.isEmailVerified(),
+                user.isAccountEnabled()
+        );
 
-        return mapToDto(repository.save(user));
+        repository.save(user);
+
+        log.info("User {} logged in at: {}", user.getEmail(), Instant.now());
+
+        return new LoginResponse(
+                jwtToken,
+                helper.mapToFarmerDTO(user)
+        );
     }
 
 
@@ -134,58 +159,72 @@ public class AuthenticationService {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        return mapToDto(user);
+        return helper.mapToFarmerDTO(user);
     }
+
+    //  Update User
+    @Transactional
+    public FarmerDTO updateUserProfile(UUID id, @Valid UpdateFarmerRequest request) {
+        Farmer user = repository.findById(id)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+
+        // Update fields
+        if (request.firstName() != null) {
+            user.setFirstName(request.firstName());
+        }
+        if (request.lastName() != null) {
+            user.setLastName(request.lastName());
+        }
+        // Add other fields as needed
+
+        log.info("Profile updated for user: {}", user.getEmail());
+        return helper.mapToFarmerDTO(repository.save(user));
+    }
+
 
     //  Deactivate Account
     @Transactional
     public void deactivateAccount(UUID id) {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
-        user.setAccountEnabled(false);
 
+        user.setAccountEnabled(false);
         repository.save(user);
+
+        log.info("Account deactivated: {}", user.getEmail());
     }
+
+    //  Delete Account
+    @Transactional
+    public void deleteAccount(UUID id) {
+        Farmer user = repository.findById(id)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+
+        repository.delete(user);
+        log.warn("Account deleted: {}", user.getEmail());
+    }
+
+    private void validateEmailFormat(String email) {
+        if (email == null || !email.matches("^[A-Za-z0-9+_.-]+@(.+)$")) {
+            throw new ValidationException("Invalid email format");
+        }
+    }
+
+    private Farmer validateUserForOtpLogin(String email) {
+        Farmer user = repository.findByEmail(email)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+
+        if (!user.isEmailVerified())
+            throw new UnauthorizedException("Please verify your email first");
+
+        if (!user.isAccountEnabled())
+            throw new UnauthorizedException("Account is deactivated. Please contact support.");
+
+        return user;
+    }
+
 
     private String generateConfirmationUrl(String token) {
         return baseUrl + "/#/confirm-email?token=" + token;
-    }
-
-    private FarmerDTO mapToDto(Farmer farmer) {
-        return new FarmerDTO(
-                farmer.getId(),
-                farmer.getFirstName(),
-                farmer.getSurname(),
-                farmer.getEmail(),
-                farmer.isEmailVerified(),
-                farmer.isAccountEnabled(),
-                farmer.getCreatedAt(),
-                farmer.getFarms()
-                        .stream()
-                        .map(this::mapToFarmDto).toList()
-        );
-    }
-
-    private FarmDTO mapToFarmDto(Farm farm) {
-        return new FarmDTO(
-                farm.getId(),
-                farm.getName(),
-                farm.getLocation(),
-                farm.getFiles()
-                        .stream()
-                        .map(this::mapToGeoFileDto)
-                        .toList()
-        );
-    }
-
-    private GeoFileDTO mapToGeoFileDto(GeoFile file) {
-        return new GeoFileDTO(
-                file.getId(),
-                file.getFarm().getId(),
-                file.getName(),
-                file.getFileType(),
-                file.getOriginalFileName(),
-                file.getCreatedAt()
-        );
     }
 }

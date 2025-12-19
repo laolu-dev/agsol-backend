@@ -1,5 +1,7 @@
 package com.tmdc.agsol.models;
 
+import com.tmdc.agsol.enums.AccountRole;
+import com.tmdc.agsol.enums.AccountStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,10 +28,21 @@ public class Farmer {
     private String firstName;
 
     @Column(nullable = false, length = 100)
-    private String surname;
+    private String lastName;
 
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false, unique = true)
     private String email;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AccountRole role;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AccountStatus status;
+
+    @Column
+    private String imageUrl;
 
     @Column(nullable = false)
     private boolean emailVerified;
@@ -44,14 +57,39 @@ public class Farmer {
 
     private Instant emailVerifiedAt;
 
-    @OneToMany(mappedBy = "owner", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
+    @OneToMany(mappedBy = "farmer", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Farm> farms = new ArrayList<>();
+
+    @Column(nullable = false)
+    private boolean deleted = false;
+
+    @Column
+    private Instant deletedAt;
+
+    @Column
+    private UUID deletedBy;
 
     @PrePersist
     public void prePersist() {
-        createdAt = Instant.now();
         emailVerified = false;
         accountEnabled = false;
+        deleted = false;
+        createdAt = Instant.now();
+        status = AccountStatus.PENDING_VERIFICATION;
+    }
+
+    public void markAsDeleted(UUID deletedByUserId) {
+        this.deleted = true;
+        this.deletedAt = Instant.now();
+        this.deletedBy = deletedByUserId;
+        this.status = AccountStatus.DELETED;
+    }
+
+    public void restore() {
+        this.deleted = false;
+        this.deletedAt = null;
+        this.deletedBy = null;
+        this.status = AccountStatus.ACTIVE;
     }
 }

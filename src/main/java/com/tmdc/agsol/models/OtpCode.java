@@ -6,8 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -28,24 +27,24 @@ public class OtpCode {
     private String otpCode;
 
     @Column(nullable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     @Column(nullable = false)
-    private LocalDateTime expiresAt;
+    private Instant expiresAt;
 
     @Column(nullable = false)
     private boolean verified;
 
-    private LocalDateTime verifiedAt;
+    private Instant verifiedAt;
 
     @PrePersist
     public void prePersist() {
         verified = false;
-        createdAt = LocalDateTime.now();
-        expiresAt = createdAt.plusMinutes(5);
+        createdAt = Instant.now();
+        expiresAt = createdAt.plusSeconds(300);
     }
 
     public boolean isExpired() {
-        return LocalDateTime.now().isAfter(expiresAt);
+        return Instant.now().isAfter(expiresAt);
     }
 }

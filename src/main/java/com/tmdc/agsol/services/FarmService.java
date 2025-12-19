@@ -1,14 +1,14 @@
 package com.tmdc.agsol.services;
 
-import com.tmdc.agsol.dtos.CreateFarmRequest;
+import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.dtos.FarmDTO;
-import com.tmdc.agsol.dtos.GeoFileDTO;
-import com.tmdc.agsol.dtos.UpdateFarmRequest;
+import com.tmdc.agsol.dtos.FarmBoundaryDTO;
+import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.models.GeoFile;
+import com.tmdc.agsol.models.FarmBoundary;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
 import jakarta.transaction.Transactional;
@@ -118,8 +118,8 @@ public class FarmService {
         );
     }
 
-    private GeoFileDTO mapToGeoFileDto(GeoFile file) {
-        return new GeoFileDTO(
+    private FarmBoundaryDTO mapToGeoFileDto(FarmBoundary file) {
+        return new FarmBoundaryDTO(
                 file.getId(),
                 file.getFarm().getId(),
                 file.getName(),

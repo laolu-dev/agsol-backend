@@ -1,12 +1,16 @@
 package com.tmdc.agsol.dtos;
 
+import com.tmdc.agsol.enums.FarmStatus;
+
 import java.util.List;
 import java.util.UUID;
 
 public record FarmDTO(
         UUID id,
-        String name,
-        String location,
-        List<GeoFileDTO> files
+        UUID farmerId,
+        String farmName,
+        String farmLocation,
+        FarmStatus status,
+        List<FarmBoundaryDTO> files
 ) {
 }

@@ -1,9 +1,9 @@
 package com.tmdc.agsol.controllers;
 
 import com.tmdc.agsol.dtos.ApiResponse;
-import com.tmdc.agsol.dtos.CreateFarmRequest;
+import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.dtos.FarmDTO;
-import com.tmdc.agsol.dtos.UpdateFarmRequest;
+import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.services.FarmService;
 import jakarta.validation.Valid;

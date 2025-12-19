@@ -11,5 +11,5 @@ import java.util.UUID;
 
 @Repository
 public interface FarmRepository extends JpaRepository<Farm, UUID> {
-    List<Farm> findByOwnerId(UUID farmerId);
+    List<Farm> findByFarmerId(UUID farmerId);
 }

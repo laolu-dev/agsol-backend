@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Random;
@@ -46,7 +47,7 @@ public class OtpService {
 
         // Mark OTP as verified
         otp.setVerified(true);
-        otp.setVerifiedAt(LocalDateTime.now());
+        otp.setVerifiedAt(Instant.now());
         otpRepository.save(otp);
     }
 
@@ -57,5 +58,4 @@ public class OtpService {
         int otp = 1000 + random.nextInt(9000);
         return String.valueOf(otp);
     }
-
 }

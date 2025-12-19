@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Data
@@ -28,23 +28,29 @@ public class VerificationToken {
     private Farmer farmer;
 
     @Column(nullable = false)
-    private LocalDateTime expiryDate;
-
-    @Column(nullable = false)
-    private LocalDateTime createdAt;
-
-    private LocalDateTime confirmedAt;
-
-    @Column(nullable = false)
     private boolean used;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    @Column(nullable = false)
+    private Instant expiredAt;
+
+    private Instant usedAt;
+
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = Instant.now();
         used = false;
     }
 
+    public void markAsUsed() {
+        this.used = true;
+        this.usedAt = Instant.now();
+    }
+
     public boolean isExpired() {
-        return LocalDateTime.now().isAfter(expiryDate);
+        return Instant.now().isAfter(expiredAt);
     }
 }

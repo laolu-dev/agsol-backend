@@ -13,7 +13,7 @@ import org.springframework.web.client.RestTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class GeoFileStorageService {
+public class CloudStorageService {
     private final RestTemplate restTemplate = new RestTemplate();
 
     @Value("${storage.service.url}")

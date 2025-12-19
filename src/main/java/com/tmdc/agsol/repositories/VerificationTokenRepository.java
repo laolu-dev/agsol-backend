@@ -2,10 +2,14 @@ package com.tmdc.agsol.repositories;
 
 import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.models.VerificationToken;
+import jakarta.transaction.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 
 @Repository
@@ -15,7 +19,11 @@ public interface VerificationTokenRepository extends JpaRepository<VerificationT
 
     Optional<VerificationToken> findByFarmerAndUsedFalse(Farmer farmer);
 
-    void deleteByExpiryDateBefore(LocalDateTime now);
+    @Modifying
+    @Query("DELETE FROM VerificationToken v WHERE v.farmer = :farmer AND v.used = false")
+    void deleteUnusedTokensByFarmer(@Param("farmer") Farmer farmer);
 
-    void deleteByFarmer(Farmer farmer);
+    @Modifying
+    @Transactional
+    void deleteByExpiredAtBefore(Instant expiredAt);
 }

@@ -1,10 +1,10 @@
 package com.tmdc.agsol.controllers;
 
 import com.tmdc.agsol.dtos.ApiResponse;
-import com.tmdc.agsol.dtos.GeoFileDTO;
+import com.tmdc.agsol.dtos.FarmBoundaryDTO;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.exception.InternalServerException;
-import com.tmdc.agsol.services.GeoFileService;
+import com.tmdc.agsol.services.FarmBoundaryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,18 +18,18 @@ import java.util.UUID;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/farms/{farmId}/geo-files")
-public class GeoFileController {
-    private final GeoFileService geoFileService;
+public class FarmBoundaryController {
+    private final FarmBoundaryService farmBoundaryService;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<GeoFileDTO>> uploadFile(
+    public ResponseEntity<ApiResponse<FarmBoundaryDTO>> uploadFile(
             @PathVariable UUID farmId,
             @RequestParam("file") MultipartFile uploadedFile
     ) throws IOException {
         try {
-            GeoFileDTO file = geoFileService.uploadFile(farmId, uploadedFile);
+            FarmBoundaryDTO file = farmBoundaryService.uploadFile(farmId, uploadedFile);
 
-            ApiResponse<GeoFileDTO> response = ApiResponse.<GeoFileDTO>builder()
+            ApiResponse<FarmBoundaryDTO> response = ApiResponse.<FarmBoundaryDTO>builder()
                     .status(ApiStatus.SUCCESS)
                     .message("File uploaded successfully")
                     .data(file)
@@ -61,7 +61,7 @@ public class GeoFileController {
             @PathVariable UUID farmId,
             @PathVariable UUID fileId
     ) {
-        geoFileService.deleteFile(farmId, fileId);
+        farmBoundaryService.deleteFile(farmId, fileId);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)

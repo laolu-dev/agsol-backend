@@ -1,11 +1,11 @@
 package com.tmdc.agsol.services;
 
-import com.tmdc.agsol.dtos.GeoFileDTO;
+import com.tmdc.agsol.dtos.FarmBoundaryDTO;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.models.Farm;
-import com.tmdc.agsol.models.GeoFile;
+import com.tmdc.agsol.models.FarmBoundary;
 import com.tmdc.agsol.repositories.FarmRepository;
-import com.tmdc.agsol.repositories.GeoFileRepository;
+import com.tmdc.agsol.repositories.FarmBoundaryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,13 +18,13 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class GeoFileService {
-    private final GeoFileRepository geoFileRepository;
+public class FarmBoundaryService {
+    private final FarmBoundaryRepository farmBoundaryRepository;
     private final FarmRepository farmRepository;
-    private final GeoFileStorageService storageService;
+    private final CloudStorageService storageService;
 
     @Transactional
-    public GeoFileDTO uploadFile(UUID farmId, MultipartFile file) throws IOException {
+    public FarmBoundaryDTO uploadFile(UUID farmId, MultipartFile file) throws IOException {
         String filename = file.getOriginalFilename();
         String fileType = detectType(file.getOriginalFilename());
         String storagePath = "uploads/" + UUID.randomUUID() + "/" + file.getOriginalFilename();
@@ -40,14 +40,14 @@ public class GeoFileService {
         log.info("Successfully uploaded {} to Supabase with path {}", filename, storagePath);
 
         // Save metadata
-        GeoFile geoFile = new GeoFile();
-        geoFile.setName(filename.substring(0, filename.lastIndexOf('.')));
-        geoFile.setOriginalFileName(file.getOriginalFilename());
-        geoFile.setFileType(fileType);
-        geoFile.setStoragePath(storagePath);
-        geoFile.setFarm(farm);
+        FarmBoundary farmBoundary = new FarmBoundary();
+        farmBoundary.setName(filename.substring(0, filename.lastIndexOf('.')));
+        farmBoundary.setOriginalFileName(file.getOriginalFilename());
+        farmBoundary.setFileType(fileType);
+        farmBoundary.setStoragePath(storagePath);
+        farmBoundary.setFarm(farm);
 
-        return mapToDto(geoFileRepository.save(geoFile));
+        return mapToDto(farmBoundaryRepository.save(farmBoundary));
     }
 
     private String detectType(String filename) {
@@ -58,15 +58,15 @@ public class GeoFileService {
         return "unknown";
     }
 
-    public GeoFile getFileById(UUID id) {
-        return geoFileRepository.findById(id)
+    public FarmBoundary getFileById(UUID id) {
+        return farmBoundaryRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("GeoFile not found with id: " + id));
     }
 
     @Transactional
     public void deleteFile(UUID farmId, UUID fileId) {
         Farm farm = getFarmOrThrow(farmId);
-        geoFileRepository.deleteById(fileId);
+        farmBoundaryRepository.deleteById(fileId);
     }
 
 
@@ -75,8 +75,8 @@ public class GeoFileService {
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
     }
 
-    private GeoFileDTO mapToDto(GeoFile file) {
-        return new GeoFileDTO(
+    private FarmBoundaryDTO mapToDto(FarmBoundary file) {
+        return new FarmBoundaryDTO(
                 file.getId(),
                 file.getFarm().getId(),
                 file.getName(),

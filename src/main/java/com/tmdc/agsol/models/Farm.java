@@ -1,5 +1,6 @@
 package com.tmdc.agsol.models;
 
+import com.tmdc.agsol.enums.FarmStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -22,16 +23,20 @@ public class Farm {
     private UUID id;
 
     @Column(nullable = false, length = 100)
-    private String name;
+    private String farmName;
 
     @Column(nullable = false, length = 100)
-    private String location;
+    private String farmLocation;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private FarmStatus status;
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    private List<GeoFile> files = new ArrayList<>();
+    private List<FarmBoundary> files = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private Farmer owner;
+    @JoinColumn(name = "farmer_id")
+    private Farmer farmer;
 }

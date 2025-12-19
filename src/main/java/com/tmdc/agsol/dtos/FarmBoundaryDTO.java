@@ -3,11 +3,13 @@ package com.tmdc.agsol.dtos;
 import java.time.Instant;
 import java.util.UUID;
 
-public record GeoFileDTO(
+public record FarmBoundaryDTO(
         UUID id,
         UUID farmId,
-        String name,
+        String fileName,
         String fileType,
+        String filePath,
         String originalFileName,
-        Instant createdAt) {
+        Instant uploadedAt
+) {
 }

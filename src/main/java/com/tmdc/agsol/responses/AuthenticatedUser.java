@@ -1,4 +1,4 @@
-package com.tmdc.agsol.dtos;
+package com.tmdc.agsol.responses;
 
 import java.util.UUID;
 

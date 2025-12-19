@@ -1,7 +1,7 @@
 package com.tmdc.agsol.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tmdc.agsol.dtos.AuthenticatedUser;
+import com.tmdc.agsol.responses.AuthenticatedUser;
 import com.tmdc.agsol.exception.JwtAuthenticationException;
 import com.tmdc.agsol.services.JwtService;
 import io.jsonwebtoken.ExpiredJwtException;

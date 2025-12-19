@@ -14,29 +14,33 @@ import java.util.UUID;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(name = "geo_files")
-public class GeoFile {
-
+@Table(name = "farm_boundary")
+public class FarmBoundary {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(nullable = false)
-    private String name;
+    private String fileName;
 
-    @Column(name = "file_type", nullable = false)
+    @Column(nullable = false)
     private String fileType; // SHP, GEOJSON, KML
 
-    @Column(name = "storage_path", nullable = false)
-    private String storagePath;
+    @Column(nullable = false, length = 500)
+    private String filePath;
 
-    @Column(name = "original_file_name")
+    @Column
     private String originalFileName;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt = Instant.now();
+    @Column(nullable = false, updatable = false)
+    private Instant uploadedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "farm_id", nullable = false)
     private Farm farm;
+
+    @PrePersist
+    public void prePersist() {
+        uploadedAt = Instant.now();
+    }
 }

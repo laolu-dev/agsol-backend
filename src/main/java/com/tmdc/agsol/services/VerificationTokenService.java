@@ -1,17 +1,23 @@
 package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.exception.NotFoundException;
+import com.tmdc.agsol.exception.TokenAlreadyUsedException;
+import com.tmdc.agsol.exception.TokenExpiredException;
 import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.models.VerificationToken;
 import com.tmdc.agsol.repositories.VerificationTokenRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VerificationTokenService {
@@ -26,8 +32,7 @@ public class VerificationTokenService {
     @Transactional
     public String generateToken(Farmer farmer) {
         // Delete any existing unused tokens for this user
-        tokenRepository.findByFarmerAndUsedFalse(farmer)
-                .ifPresent(tokenRepository::delete);
+        tokenRepository.deleteUnusedTokensByFarmer(farmer);
 
         // Generate new token
         String token = UUID.randomUUID().toString();
@@ -35,10 +40,12 @@ public class VerificationTokenService {
         VerificationToken verificationToken = VerificationToken.builder()
                 .token(token)
                 .farmer(farmer)
-                .expiryDate(LocalDateTime.now().plusHours(expiryHours))
+                .expiredAt(Instant.now().plus(expiryHours, ChronoUnit.HOURS))
                 .build();
 
         tokenRepository.save(verificationToken);
+
+        log.debug("Generated verification token for farmer: {}", farmer.getId());
 
         return token;
     }
@@ -47,40 +54,42 @@ public class VerificationTokenService {
      * Validate and confirm token
      */
     @Transactional
-    public boolean confirmToken(String token) {
+    public void confirmToken(String token) {
         VerificationToken verificationToken = tokenRepository.findByToken(token)
                 .orElseThrow(() -> new NotFoundException("Token not found"));
 
         if (verificationToken.isUsed()) {
-            return false; // Already used
+            throw new TokenAlreadyUsedException("Token has already been used");
         }
 
         if (verificationToken.isExpired()) {
-            return false; // Expired
+            throw new TokenExpiredException("Token has expired");
         }
 
         // Mark as confirmed
-        verificationToken.setConfirmedAt(LocalDateTime.now());
+        verificationToken.setUsedAt(Instant.now());
         verificationToken.setUsed(true);
         tokenRepository.save(verificationToken);
 
-        return true;
+        log.info("Token confirmed for farmer: {}", verificationToken.getFarmer().getId());
     }
 
     /**
      * Get user from token
      */
-    public Farmer getUserFromToken(String token) {
+    public Farmer getFarmerFromToken(String token) {
         return tokenRepository.findByToken(token)
                 .map(VerificationToken::getFarmer)
-                .orElseThrow(() -> new NotFoundException("This user does not exist"));
+                .orElseThrow(() -> new NotFoundException("Token not found or invalid"));
     }
 
     /**
      * Clean up expired tokens (call this periodically)
      */
+    @Scheduled(cron = "0 0 2 * * ?")
     @Transactional
     public void deleteExpiredTokens() {
-        tokenRepository.deleteByExpiryDateBefore(LocalDateTime.now());
+        tokenRepository.deleteByExpiredAtBefore(Instant.now());
+        log.info("Deleted expired tokens at: {}", Instant.now());
     }
 }
