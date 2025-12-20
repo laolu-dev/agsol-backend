@@ -59,7 +59,7 @@ public class AuthenticationController {
     }
 
     @PostMapping("/resend-verification-email")
-    public ResponseEntity<ApiResponse<Void>> resendVerificationEmail(@Valid @RequestBody ResendRequest request) {
+    public ResponseEntity<ApiResponse<Void>> resendVerificationEmail(@RequestBody ResendRequest request) {
         authenticationService.resendVerificationEmail(request);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()

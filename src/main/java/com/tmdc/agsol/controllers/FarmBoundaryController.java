@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.util.UUID;
 
 @RestController
@@ -27,7 +26,7 @@ public class FarmBoundaryController {
             @PathVariable UUID farmId,
             @PathVariable UUID farmerId,
             @RequestParam("file") MultipartFile uploadedFile
-    ) throws IOException {
+    ) {
         try {
             FarmBoundaryFileDTO file = service.uploadFile(farmId, uploadedFile, farmerId);
 

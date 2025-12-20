@@ -6,7 +6,6 @@ import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.services.FarmService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -81,7 +80,7 @@ public class FarmController {
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<FarmDTO>> updateFarm(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateFarmRequest request
+            @RequestBody UpdateFarmRequest request
     ) {
         FarmDTO farm = farmService.updateFarm(id, request);
 

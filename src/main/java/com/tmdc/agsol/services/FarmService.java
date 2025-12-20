@@ -88,7 +88,7 @@ public class FarmService {
 
     // Update Farm
     @Transactional
-    public FarmDTO updateFarm(UUID farmId, UpdateFarmRequest request) {
+    public FarmDTO updateFarm(UUID farmId, @Valid UpdateFarmRequest request) {
         Farm farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
