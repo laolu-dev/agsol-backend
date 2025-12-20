@@ -1,11 +1,12 @@
 package com.tmdc.agsol.controllers;
 
 import com.tmdc.agsol.dtos.ApiResponse;
-import com.tmdc.agsol.dtos.FarmBoundaryDTO;
+import com.tmdc.agsol.dtos.FarmBoundaryFileDTO;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.exception.InternalServerException;
-import com.tmdc.agsol.services.FarmBoundaryService;
+import com.tmdc.agsol.services.FarmBoundaryFileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -17,19 +18,20 @@ import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/v1/farms/{farmId}/geo-files")
+@RequestMapping("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries")
 public class FarmBoundaryController {
-    private final FarmBoundaryService farmBoundaryService;
+    private final FarmBoundaryFileService service;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<FarmBoundaryDTO>> uploadFile(
+    public ResponseEntity<ApiResponse<FarmBoundaryFileDTO>> uploadFile(
             @PathVariable UUID farmId,
+            @PathVariable UUID farmerId,
             @RequestParam("file") MultipartFile uploadedFile
     ) throws IOException {
         try {
-            FarmBoundaryDTO file = farmBoundaryService.uploadFile(farmId, uploadedFile);
+            FarmBoundaryFileDTO file = service.uploadFile(farmId, uploadedFile, farmerId);
 
-            ApiResponse<FarmBoundaryDTO> response = ApiResponse.<FarmBoundaryDTO>builder()
+            ApiResponse<FarmBoundaryFileDTO> response = ApiResponse.<FarmBoundaryFileDTO>builder()
                     .status(ApiStatus.SUCCESS)
                     .message("File uploaded successfully")
                     .data(file)
@@ -42,26 +44,37 @@ public class FarmBoundaryController {
 
     }
 
-    //    @GetMapping("/{fileId}/download")
-//    public ResponseEntity<?> downloadFile(
-//            @PathVariable Long farmId,
-//            @PathVariable Long fileId) {
-//        return geoFileService.getFile(fileId)
-//                .map(file -> ResponseEntity.ok()
-//                        .header(HttpHeaders.CONTENT_DISPOSITION,
-//                                "attachment; filename=\"" + file.getFilename() + "\"")
-//                        .header(HttpHeaders.CONTENT_TYPE, "application/octet-stream")
-//                        .body(file.getFileContent()))
-//                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND)
-//                        .body(ApiResponse.error("File not found")));
-//    }
-//
+    @GetMapping("/{fileId}/download")
+    public ResponseEntity<ApiResponse<byte[]>> downloadFile(
+            @PathVariable UUID farmId,
+            @PathVariable UUID farmerId,
+            @PathVariable UUID fileId
+    ) {
+
+        byte[] fileData = service.downloadFile(farmId, fileId, farmerId);
+        FarmBoundaryFileDTO boundary = service.getFileById(fileId, farmerId);
+
+        ApiResponse<byte[]> response = ApiResponse.<byte[]>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Successfully downloaded File!")
+                .data(fileData)
+                .build();
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + boundary.originalFileName() + "\"")
+                .contentType(MediaType.parseMediaType(boundary.contentType()))
+                .body(response);
+    }
+
     @DeleteMapping("/{fileId}")
     public ResponseEntity<ApiResponse<Void>> deleteFile(
             @PathVariable UUID farmId,
+            @PathVariable UUID farmerId,
             @PathVariable UUID fileId
+
     ) {
-        farmBoundaryService.deleteFile(farmId, fileId);
+        service.deleteFile(farmId, fileId, farmerId);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)

@@ -12,4 +12,17 @@ import java.util.UUID;
 @Repository
 public interface FarmRepository extends JpaRepository<Farm, UUID> {
     List<Farm> findByFarmerId(UUID farmerId);
+
+    @Query("SELECT f FROM Farm f WHERE " +
+            "LOWER(f.farmName) LIKE LOWER(CONCAT('%', :searchQuery, '%')) OR " +
+            "LOWER(f.farmLocation) LIKE LOWER(CONCAT('%', :searchQuery, '%'))")
+    List<Farm> searchFarmsByFarmNameOrFarmLocation(@Param("searchQuery") String searchQuery);
+
+    @Query("SELECT f FROM Farm f WHERE f.farmer.id = :farmerId AND " +
+            "(LOWER(f.farmName) LIKE LOWER(CONCAT('%', :searchQuery, '%')) OR " +
+            "LOWER(f.farmLocation) LIKE LOWER(CONCAT('%', :searchQuery, '%')))")
+    List<Farm> searchFarmsByFarmerIdAndSearchQuery(
+            @Param("farmerId") UUID farmerId,
+            @Param("searchQuery") String searchQuery
+    );
 }

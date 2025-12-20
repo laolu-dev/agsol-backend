@@ -11,6 +11,6 @@ public record FarmDTO(
         String farmName,
         String farmLocation,
         FarmStatus status,
-        List<FarmBoundaryDTO> files
+        List<FarmBoundaryFileDTO> files
 ) {
 }

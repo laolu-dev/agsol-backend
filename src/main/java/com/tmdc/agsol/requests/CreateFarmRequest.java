@@ -5,13 +5,13 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.UUID;
 
 public record CreateFarmRequest(
-        @NotBlank(message = "FarmerId is required")
+        @NotBlank(message = "Farmer Id is mandatory")
         UUID farmerId,
 
         @NotBlank(message = "Farm name is required")
         String farmName,
 
-        @NotBlank(message = "Location is required")
+        @NotBlank(message = "Farm location is required")
         String farmLocation
 ) {
 }

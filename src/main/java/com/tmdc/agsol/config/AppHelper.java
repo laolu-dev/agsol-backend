@@ -1,10 +1,10 @@
 package com.tmdc.agsol.config;
 
-import com.tmdc.agsol.dtos.FarmBoundaryDTO;
+import com.tmdc.agsol.dtos.FarmBoundaryFileDTO;
 import com.tmdc.agsol.dtos.FarmDTO;
 import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.models.Farm;
-import com.tmdc.agsol.models.FarmBoundary;
+import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
 import lombok.NoArgsConstructor;
 import org.springframework.context.annotation.Configuration;
@@ -12,13 +12,15 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @NoArgsConstructor
 public class AppHelper {
-    public FarmBoundaryDTO mapToFarmBoundaryDTO(FarmBoundary file) {
-        return new FarmBoundaryDTO(
+    public FarmBoundaryFileDTO mapToFarmBoundaryDTO(FarmBoundaryFile file) {
+        return new FarmBoundaryFileDTO(
                 file.getId(),
                 file.getFarm().getId(),
+                file.getFileSize(),
                 file.getFileName(),
                 file.getFileType(),
                 file.getFilePath(),
+                file.getContentType(),
                 file.getOriginalFileName(),
                 file.getUploadedAt()
         );

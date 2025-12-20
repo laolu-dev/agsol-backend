@@ -1,10 +1,10 @@
 package com.tmdc.agsol.controllers;
 
 import com.tmdc.agsol.dtos.ApiResponse;
-import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.dtos.FarmDTO;
-import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.requests.CreateFarmRequest;
+import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.services.FarmService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +21,8 @@ import java.util.UUID;
 public class FarmController {
     private final FarmService farmService;
 
-    @PostMapping
-    public ResponseEntity<ApiResponse<FarmDTO>> createFarm(@Valid @RequestBody CreateFarmRequest request) {
+    @PostMapping()
+    public ResponseEntity<ApiResponse<FarmDTO>> createFarm(@RequestBody CreateFarmRequest request) {
         FarmDTO farm = farmService.createFarm(request);
 
         ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
@@ -34,8 +34,23 @@ public class FarmController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<FarmDTO>> getFarm(@PathVariable UUID id) {
+        FarmDTO farm = farmService.getFarmById(id);
+
+        ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Successfully retrieved farm.")
+                .data(farm)
+                .build();
+
+        return ResponseEntity.ok(response);
+    }
+
+
     @GetMapping("/farmer/{id}")
-    public ResponseEntity<ApiResponse<List<FarmDTO>>> getAllFarmsByUser(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<List<FarmDTO>>> getFarmsByFarmerId(@PathVariable UUID id) {
         List<FarmDTO> farms = farmService.getFarmsByFarmerId(id);
 
         ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
@@ -47,14 +62,17 @@ public class FarmController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<FarmDTO>> getFarm(@PathVariable UUID id) {
-        FarmDTO farm = farmService.getFarmById(id);
+    @GetMapping("/search/farmer/{id}")
+    public ResponseEntity<ApiResponse<List<FarmDTO>>> searchUserFarms(
+            @PathVariable UUID id,
+            @RequestParam String query
+    ) {
+        List<FarmDTO> farms = farmService.searchMyFarms(id, query);
 
-        ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
+        ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
                 .status(ApiStatus.SUCCESS)
-                .message("Successfully retrieved farm.")
-                .data(farm)
+                .message("Successfully searched farms.")
+                .data(farms)
                 .build();
 
         return ResponseEntity.ok(response);
@@ -76,9 +94,12 @@ public class FarmController {
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteFarm(@PathVariable UUID id) {
-        farmService.deleteFarm(id);
+    @DeleteMapping("/{id}/farmer/{farmerId}")
+    public ResponseEntity<ApiResponse<Void>> deleteFarm(
+            @PathVariable UUID id,
+            @PathVariable UUID farmerId
+    ) {
+        farmService.deleteFarm(id, farmerId);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)

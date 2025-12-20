@@ -4,6 +4,6 @@ import org.springframework.http.HttpStatus;
 
 public class TokenAlreadyUsedException extends ApiException {
     public TokenAlreadyUsedException(String message) {
-        super(message, HttpStatus.BAD_REQUEST);
+        super(message, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }

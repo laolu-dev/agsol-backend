@@ -1,69 +1,90 @@
 package com.tmdc.agsol.services;
 
-import com.tmdc.agsol.requests.CreateFarmRequest;
+import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmDTO;
-import com.tmdc.agsol.dtos.FarmBoundaryDTO;
-import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.UnauthorizedException;
+import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.models.FarmBoundary;
 import com.tmdc.agsol.repositories.AuthenticationRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
+import com.tmdc.agsol.requests.CreateFarmRequest;
+import com.tmdc.agsol.requests.UpdateFarmRequest;
 import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FarmService {
     private final FarmRepository farmRepository;
     private final AuthenticationRepository userRepository;
+    private final AppHelper helper;
 
     // Create Farm
     @Transactional
-    public FarmDTO createFarm(CreateFarmRequest request) {
+    public FarmDTO createFarm(@Valid CreateFarmRequest request) {
         Farmer user = userRepository.findById(request.farmerId())
-                .orElseThrow(() -> new NotFoundException("Farmer not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
         if (!user.isEmailVerified()) {
-            throw new UnauthorizedException("Please verify your email first");
+            throw new UnauthorizedException("Email must be verified before creating a farm");
+        }
+
+        if (!user.isAccountEnabled()) {
+            throw new UnauthorizedException("Account is disabled");
         }
 
         Farm farm = Farm.builder()
-                .name(request.farmName())
-                .location(request.farmLocation())
-                .owner(user)
+                .farmName(request.farmName())
+                .farmLocation(request.farmLocation())
+                .farmer(user)
                 .build();
 
         farmRepository.save(farm);
-        return mapToDto(farm);
+        log.info("Farm '{}' created by user: {}", farm.getFarmName(), user.getEmail());
+
+        return helper.mapToFarmDTO(farm);
     }
 
-    // Get Farm by ID
+    // Get Farm by ID (Public - anyone can view)
     public FarmDTO getFarmById(UUID farmId) {
         Farm farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
-        return mapToDto(farm);
+        return helper.mapToFarmDTO(farm);
     }
 
-    // Get All Farms for User
+//    // Get All Farms (Public - with pagination)
+//    public Page<FarmDTO> getFarmsByFarmerId(int page, int size, String sortBy, String sortDir) {
+//        Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name())
+//                ? Sort.by(sortBy).ascending()
+//                : Sort.by(sortBy).descending();
+//
+//        Pageable pageable = PageRequest.of(page, size, sort);
+//
+//        return farmRepository.findAll(pageable)
+//                .map(helper::mapToFarmDTO);
+//    }
+
+    // Get All Farms for a Specific Farmer
     public List<FarmDTO> getFarmsByFarmerId(UUID farmerId) {
         if (!userRepository.existsById(farmerId)) {
-            throw new NotFoundException("Farmer not found");
+            throw new NotFoundException("User not found");
         }
 
-        return farmRepository.findByOwnerId(farmerId)
+        return farmRepository.findByFarmerId(farmerId)
                 .stream()
-                .map(this::mapToDto)
+                .map(helper::mapToFarmDTO)
                 .toList();
     }
-
 
     // Update Farm
     @Transactional
@@ -71,61 +92,54 @@ public class FarmService {
         Farm farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
-        farm.setName(request.farmName());
-        farm.setLocation(request.farmLocation());
+        Farmer user = userRepository.findById(request.farmerId())
+                .orElseThrow(() -> new NotFoundException("No such user found"));
+
+        // Authorization: Only farm owner can update
+        if (!farm.getFarmer().getId().equals(user.getId())) {
+            throw new UnauthorizedException("You don't have permission to update this farm");
+        }
+
+        farm.setFarmName(request.farmName());
+        farm.setFarmLocation(request.farmLocation());
 
         farmRepository.save(farm);
-        return mapToDto(farm);
+        log.info("Farm '{}' updated by user: {}", farm.getFarmName(), user.getEmail());
+
+        return helper.mapToFarmDTO(farm);
     }
 
     // Delete Farm
     @Transactional
-    public void deleteFarm(UUID farmId) {
-        if (!farmRepository.existsById(farmId)) {
-            throw new NotFoundException("Farm not found");
+    public void deleteFarm(UUID farmId, UUID farmerId) {
+        Farm farm = farmRepository.findById(farmId)
+                .orElseThrow(() -> new NotFoundException("Farm not found"));
+
+        Farmer currentUser = userRepository.findById(farmerId)
+                .orElseThrow(() -> new NotFoundException("No such user found"));
+
+        // Authorization: Only farm owner can delete
+        if (!farm.getFarmer().getId().equals(farmerId)) {
+            throw new UnauthorizedException("You don't have permission to delete this farm");
         }
 
-        farmRepository.deleteById(farmId);
+        farmRepository.delete(farm);
+        log.info("Farm '{}' deleted by user: {}", farm.getFarmName(), currentUser.getEmail());
     }
 
-//    // Search Farms
-//    public ApiResponse<List<FarmResponse>> searchFarms(String userEmail, String searchTerm) {
-//        Optional<FarmerEntity> userOptional = userRepository.findByEmail(userEmail);
-//        if (userOptional.isEmpty()) {
-//            return ApiResponse.error("User not found");
-//        }
-//
-//        FarmerEntity user = userOptional.get();
-//
-//        List<FarmEntity> farms = farmRepository.searchFarmsByOwner(user.getId(), searchTerm);
-//
-//        List<FarmResponse> farmResponses = farms.stream()
-//                .map(this::mapToResponse)
-//                .collect(Collectors.toList());
-//
-//        return ApiResponse.success("Search completed successfully", farmResponses);
-//    }
+    // Search User's Farms
+    public List<FarmDTO> searchMyFarms(UUID farmerId, String query) {
+        if (query == null || query.trim().isEmpty()) {
+            throw new ValidationException("Enter a search query!");
+        }
 
-    private FarmDTO mapToDto(Farm farm) {
-        return new FarmDTO(
-                farm.getId(),
-                farm.getName(),
-                farm.getLocation(),
-                farm.getFiles()
-                        .stream()
-                        .map(this::mapToGeoFileDto)
-                        .toList()
-        );
+        Farmer user = userRepository.findById(farmerId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+
+        return farmRepository.searchFarmsByFarmerIdAndSearchQuery(user.getId(), query)
+                .stream()
+                .map(helper::mapToFarmDTO)
+                .toList();
     }
 
-    private FarmBoundaryDTO mapToGeoFileDto(FarmBoundary file) {
-        return new FarmBoundaryDTO(
-                file.getId(),
-                file.getFarm().getId(),
-                file.getName(),
-                file.getFileType(),
-                file.getOriginalFileName(),
-                file.getCreatedAt()
-        );
-    }
 }

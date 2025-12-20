@@ -14,8 +14,8 @@ import java.util.UUID;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(name = "farm_boundary")
-public class FarmBoundary {
+@Table(name = "farm_boundary_file")
+public class FarmBoundaryFile {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -28,6 +28,12 @@ public class FarmBoundary {
 
     @Column(nullable = false, length = 500)
     private String filePath;
+
+    @Column(nullable = false)
+    private Long fileSize;
+
+    @Column
+    private String contentType;
 
     @Column
     private String originalFileName;

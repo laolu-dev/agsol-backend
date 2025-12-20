@@ -34,7 +34,7 @@ public class Farm {
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    private List<FarmBoundary> files = new ArrayList<>();
+    private List<FarmBoundaryFile> files = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "farmer_id")
