@@ -44,7 +44,7 @@ public class FarmBoundaryController {
     }
 
     @GetMapping("/{fileId}/download")
-    public ResponseEntity<ApiResponse<byte[]>> downloadFile(
+    public ResponseEntity<byte[]> downloadFile(
             @PathVariable UUID farmId,
             @PathVariable UUID farmerId,
             @PathVariable UUID fileId
@@ -53,17 +53,11 @@ public class FarmBoundaryController {
         byte[] fileData = service.downloadFile(farmId, fileId, farmerId);
         FarmBoundaryFileDTO boundary = service.getFileById(fileId, farmerId);
 
-        ApiResponse<byte[]> response = ApiResponse.<byte[]>builder()
-                .status(ApiStatus.SUCCESS)
-                .message("Successfully downloaded File!")
-                .data(fileData)
-                .build();
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + boundary.originalFileName() + "\"")
+                .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(fileData.length))
                 .contentType(MediaType.parseMediaType(boundary.contentType()))
-                .body(response);
+                .body(fileData);
     }
 
     @DeleteMapping("/{fileId}")
