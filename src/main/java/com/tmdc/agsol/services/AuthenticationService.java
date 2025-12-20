@@ -2,6 +2,7 @@ package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmerDTO;
+import com.tmdc.agsol.enums.AccountRole;
 import com.tmdc.agsol.enums.AccountStatus;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
@@ -49,6 +50,7 @@ public class AuthenticationService {
         Farmer user = Farmer.builder()
                 .firstName(request.firstName())
                 .lastName(request.lastName())
+                .role(AccountRole.FARMER)
                 .email(request.email())
                 .build();
 
