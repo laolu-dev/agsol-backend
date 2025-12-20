@@ -36,7 +36,9 @@ public class AppHelper {
                 farm.getFiles()
                         .stream()
                         .map(this::mapToFarmBoundaryDTO)
-                        .toList()
+                        .toList(),
+                farm.getCreatedAt(),
+                farm.getUpdatedAt()
         );
     }
 
@@ -49,6 +51,7 @@ public class AppHelper {
                 farmer.getLastName(),
                 farmer.isEmailVerified(),
                 farmer.isAccountEnabled(),
+                farmer.getImageUrl(),
                 farmer.getCreatedAt(),
                 farmer.getFarms()
                         .stream()

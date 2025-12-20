@@ -14,6 +14,7 @@ public record FarmerDTO(
         String lastName,
         Boolean emailVerified,
         Boolean accountEnabled,
+        String imageUrl,
         Instant createdAt,
         List<FarmDTO> farms
 ) {
