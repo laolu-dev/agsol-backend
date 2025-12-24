@@ -1,6 +1,5 @@
 package com.tmdc.agsol.models;
 
-import com.tmdc.agsol.enums.AccountRole;
 import com.tmdc.agsol.enums.AccountStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
