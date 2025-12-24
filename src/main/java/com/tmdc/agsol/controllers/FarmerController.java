@@ -5,24 +5,29 @@ import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.requests.*;
 import com.tmdc.agsol.responses.LoginResponse;
-import com.tmdc.agsol.services.AuthenticationService;
+import com.tmdc.agsol.services.FarmerService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
+import java.time.Duration;
 import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/auth")
-public class AuthenticationController {
-    private final AuthenticationService authenticationService;
+public class FarmerController {
+    private final FarmerService farmerService;
 
     @PostMapping("/sign-up")
     public ResponseEntity<ApiResponse<FarmerDTO>> signUp(@RequestBody SignUpRequest request) {
-        FarmerDTO user = authenticationService.signUp(request);
+        FarmerDTO user = farmerService.signUp(request);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -33,22 +38,22 @@ public class AuthenticationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PostMapping("/confirm-email")
-    public ResponseEntity<ApiResponse<FarmerDTO>> confirmEmail(@RequestParam String token) {
-        FarmerDTO user = authenticationService.confirmEmail(token);
+    @GetMapping("/confirm-email")
+    public ResponseEntity<Void> confirmEmail(@RequestParam String token) {
+        farmerService.confirmEmail(token);
 
-        ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
-                .status(ApiStatus.SUCCESS)
-                .message("Email verified successfully. You can now login.")
-                .data(user)
+        URI redirectUri = URI.create(
+                "https://localhost:9000/verify-email?status=success"
+        );
+
+        return ResponseEntity.status(HttpStatus.FOUND) // 302
+                .location(redirectUri)
                 .build();
-
-        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/resend-code")
     public ResponseEntity<ApiResponse<Void>> resendLoginCode(@RequestBody ResendRequest request) {
-        authenticationService.resendLoginOtp(request);
+        farmerService.resendLoginOtp(request);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
@@ -60,7 +65,7 @@ public class AuthenticationController {
 
     @PostMapping("/resend-verification-email")
     public ResponseEntity<ApiResponse<Void>> resendVerificationEmail(@RequestBody ResendRequest request) {
-        authenticationService.resendVerificationEmail(request);
+        farmerService.resendVerificationEmail(request);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
@@ -73,7 +78,7 @@ public class AuthenticationController {
 
     @PostMapping("/login/otp")
     public ResponseEntity<ApiResponse<Void>> sendLoginOtp(@RequestBody SendLoginOtpRequest request) {
-        authenticationService.sendOtpCode(request);
+        farmerService.sendOtpCode(request);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
@@ -84,22 +89,49 @@ public class AuthenticationController {
     }
 
     @PostMapping("/login/otp/verify")
-    public ResponseEntity<ApiResponse<LoginResponse>> verifyLoginOTP(@RequestBody VerifyLoginOtpRequest request) {
-        LoginResponse responseData = authenticationService.verifyOtpCode(request);
+    public ResponseEntity<ApiResponse<FarmerDTO>> verifyLoginOTP(@RequestBody VerifyLoginOtpRequest request) {
+        LoginResponse responseData = farmerService.verifyOtpCode(request);
 
-        ApiResponse<LoginResponse> response = ApiResponse.<LoginResponse>builder()
-                .status(ApiStatus.SUCCESS)
-                .message("Successfully logged in.")
-                .data(responseData)
+        ResponseCookie cookie = ResponseCookie.from("ACCESS_TOKEN", responseData.jwtToken())
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("None") // or "Strict"
+                .path("/")
+                // TODO: Increase the duration to 7 days
+                .maxAge(Duration.ofHours(1))
                 .build();
 
-        return ResponseEntity.ok(response);
+        ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Successfully logged in.")
+                .data(responseData.user())
+                .build();
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(response);
+    }
+
+
+    @PostMapping("/auth/logout")
+    public ResponseEntity<Void> logout(HttpServletResponse response) {
+
+        ResponseCookie deleteCookie = ResponseCookie.from("ACCESS_TOKEN", "")
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .sameSite("None")
+                .maxAge(0)
+                .build();
+
+        response.addHeader(HttpHeaders.SET_COOKIE, deleteCookie.toString());
+        return ResponseEntity.noContent().build();
     }
 
 
     @GetMapping("/profile/{id}")
     public ResponseEntity<ApiResponse<FarmerDTO>> getUserProfile(@PathVariable UUID id) {
-        FarmerDTO user = authenticationService.getUserProfile(id);
+        FarmerDTO user = farmerService.getUserProfile(id);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -115,7 +147,7 @@ public class AuthenticationController {
             @PathVariable UUID id,
             @Valid UpdateFarmerRequest request
     ) {
-        FarmerDTO user = authenticationService.updateUserProfile(id, request);
+        FarmerDTO user = farmerService.updateUserProfile(id, request);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -128,7 +160,7 @@ public class AuthenticationController {
 
     @PatchMapping("/profile/{id}")
     public ResponseEntity<ApiResponse<Void>> deactivateAccount(@PathVariable UUID id) {
-        authenticationService.deactivateAccount(id);
+        farmerService.deactivateAccount(id);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
@@ -140,7 +172,7 @@ public class AuthenticationController {
 
     @DeleteMapping("/profile/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable UUID id) {
-        authenticationService.deleteAccount(id);
+        farmerService.deleteAccount(id);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
@@ -149,4 +181,5 @@ public class AuthenticationController {
 
         return ResponseEntity.ok(response);
     }
+
 }

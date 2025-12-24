@@ -1,14 +1,14 @@
 package com.tmdc.agsol.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tmdc.agsol.responses.AuthenticatedUser;
 import com.tmdc.agsol.exception.JwtAuthenticationException;
+import com.tmdc.agsol.models.Farmer;
+import com.tmdc.agsol.repositories.FarmerRepository;
+import com.tmdc.agsol.responses.AuthenticatedFarmer;
 import com.tmdc.agsol.services.JwtService;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.security.SignatureException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +32,7 @@ import java.util.UUID;
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
+    private final FarmerRepository farmerRepository;
 
     @Override
     protected void doFilterInternal(
@@ -45,96 +46,65 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        final String authHeader = request.getHeader("Authorization");
+        String token = resolveToken(request);
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (token == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
-            String jwt = authHeader.substring(7);
-            authenticateRequest(jwt, request);
-            filterChain.doFilter(request, response);
-
-        } catch (JwtAuthenticationException e) {
-            log.warn("JWT authentication failed: {}", e.getMessage());
-            sendUnauthorizedResponse(response, e.getMessage());
-        } catch (Exception e) {
-            log.error("Unexpected error during JWT authentication", e);
-            sendUnauthorizedResponse(response, "Authentication failed");
-        }
-    }
-
-    private void authenticateRequest(String jwt, HttpServletRequest request) {
-        // Already authenticated
-        if (SecurityContextHolder.getContext().getAuthentication() != null) {
-            return;
-        }
-
-        String email = extractAndValidateEmail(jwt);
-        validateTokenStatus(jwt, email);
-        validateAccountStatus(jwt);
-
-        setAuthentication(jwt, email, request);
-    }
-
-    private String extractAndValidateEmail(String jwt) {
-        try {
-            String email = jwtService.extractEmail(jwt);
-            if (email == null || email.isBlank()) {
-                throw new JwtAuthenticationException("Invalid token: missing email");
+            if (!jwtService.isTokenValid(token)) {
+                throw new JwtAuthenticationException("Invalid token");
             }
-            return email;
-        } catch (ExpiredJwtException e) {
-            throw new JwtAuthenticationException("Token has expired");
-        } catch (MalformedJwtException e) {
-            throw new JwtAuthenticationException("Malformed token");
-        } catch (SignatureException e) {
-            throw new JwtAuthenticationException("Invalid token signature");
-        } catch (Exception e) {
-            throw new JwtAuthenticationException("Invalid token");
+
+            UUID userId = jwtService.extractUserId(token);
+            String email = jwtService.extractEmail(token);
+
+            Farmer user = farmerRepository.findById(userId)
+                    .orElseThrow(() -> new JwtAuthenticationException("User not found"));
+
+            if (!user.isEmailVerified() || !user.isAccountEnabled()) {
+                throw new JwtAuthenticationException("Account inactive");
+            }
+
+            UsernamePasswordAuthenticationToken authentication =
+                    new UsernamePasswordAuthenticationToken(
+                            new AuthenticatedFarmer(userId, email),
+                            null,
+                            Collections.emptyList()
+                    );
+
+            authentication.setDetails(
+                    new WebAuthenticationDetailsSource().buildDetails(request)
+            );
+
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+            filterChain.doFilter(request, response);
+
+        } catch (JwtAuthenticationException ex) {
+            log.warn("JWT authentication failed: {}", ex.getMessage());
+            sendUnauthorizedResponse(response, ex.getMessage());
         }
     }
 
-    private void validateTokenStatus(String jwt, String email) {
-        if (!jwtService.isTokenValid(jwt, email)) {
-            throw new JwtAuthenticationException("Token is invalid or expired");
-        }
-    }
 
-    private void validateAccountStatus(String jwt) {
-        boolean isVerified = jwtService.extractIsEmailVerified(jwt);
-        boolean isEnabled = jwtService.extractIsAccountEnabled(jwt);
+    private String resolveToken(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
 
-        if (!isVerified) {
-            throw new JwtAuthenticationException("Email not verified");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7);
         }
 
-        if (!isEnabled) {
-            throw new JwtAuthenticationException("Account is disabled");
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if ("ACCESS_TOKEN".equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
         }
-    }
 
-    private void setAuthentication(String jwt, String email, HttpServletRequest request) {
-        UUID userId = jwtService.extractUserId(jwt);
-
-        AuthenticatedUser principal = new AuthenticatedUser(
-                userId,
-                email,
-                true,
-                true
-        );
-
-        UsernamePasswordAuthenticationToken authToken =
-                new UsernamePasswordAuthenticationToken(
-                        principal,
-                        null,
-                        Collections.emptyList()
-                );
-
-        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-        SecurityContextHolder.getContext().setAuthentication(authToken);
+        return null;
     }
 
     private boolean isPublicEndpoint(HttpServletRequest request) {
@@ -142,8 +112,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String method = request.getMethod();
 
         // Add your public endpoints here
-        return (path.startsWith("/api/auth/") &&
-                (path.endsWith("/login") || path.endsWith("/register") || path.endsWith("/verify")))
+        return (path.startsWith("/api/v1/auth") &&
+                (path.endsWith("/sign-up")
+                        || path.endsWith("/confirm-email")
+                        || path.endsWith("/resend-code")
+                        || path.endsWith("/resend-verification-email")
+                        || path.endsWith("/login/**")))
                 || path.startsWith("/api/public/")
                 || (path.equals("/actuator/health") && "GET".equals(method));
     }

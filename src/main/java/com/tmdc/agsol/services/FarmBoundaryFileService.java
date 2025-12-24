@@ -9,7 +9,7 @@ import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.repositories.AuthenticationRepository;
+import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.repositories.FarmBoundaryRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +37,7 @@ public class FarmBoundaryFileService {
 
     private final FarmBoundaryRepository repository;
     private final FarmRepository farmRepository;
-    private final AuthenticationRepository userRepository;
+    private final FarmerRepository userRepository;
     private final CloudStorageService storageService;
     private final AppHelper helper;
 

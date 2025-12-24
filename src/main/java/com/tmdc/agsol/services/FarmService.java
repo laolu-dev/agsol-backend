@@ -7,7 +7,7 @@ import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.repositories.AuthenticationRepository;
+import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
 import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.requests.UpdateFarmRequest;
@@ -26,7 +26,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FarmService {
     private final FarmRepository farmRepository;
-    private final AuthenticationRepository userRepository;
+    private final FarmerRepository userRepository;
     private final AppHelper helper;
 
     // Create Farm

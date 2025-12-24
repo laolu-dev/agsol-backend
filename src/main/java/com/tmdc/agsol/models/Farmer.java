@@ -35,10 +35,6 @@ public class Farmer {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private AccountRole role;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private AccountStatus status;
 
     @Column

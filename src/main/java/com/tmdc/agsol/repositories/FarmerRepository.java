@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface AuthenticationRepository extends JpaRepository<Farmer, UUID> {
+public interface FarmerRepository extends JpaRepository<Farmer, UUID> {
     Optional<Farmer> findByEmail(String email);
 
     boolean existsByEmail(String email);

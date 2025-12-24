@@ -2,14 +2,13 @@ package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmerDTO;
-import com.tmdc.agsol.enums.AccountRole;
 import com.tmdc.agsol.enums.AccountStatus;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.repositories.AuthenticationRepository;
+import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.requests.*;
 import com.tmdc.agsol.responses.LoginResponse;
 import jakarta.validation.Valid;
@@ -25,12 +24,12 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AuthenticationService {
+public class FarmerService {
     private final OtpService otpService;
     private final JwtService jwtService;
     private final EmailService emailService;
     private final VerificationTokenService verificationTokenService;
-    private final AuthenticationRepository repository;
+    private final FarmerRepository repository;
     private final AppHelper helper;
 
     @Value("${app.base-url}")
@@ -50,7 +49,6 @@ public class AuthenticationService {
         Farmer user = Farmer.builder()
                 .firstName(request.firstName())
                 .lastName(request.lastName())
-                .role(AccountRole.FARMER)
                 .email(request.email())
                 .build();
 
@@ -86,7 +84,7 @@ public class AuthenticationService {
 
     // Verify Email
     @Transactional
-    public FarmerDTO confirmEmail(String token) {
+    public void confirmEmail(String token) {
         // Validate token and get farmer in one call
         Farmer user = verificationTokenService.getFarmerFromToken(token);
 
@@ -95,14 +93,17 @@ public class AuthenticationService {
             throw new ValidationException("Email already verified");
         }
 
-        // Mark user email as verified
+        // Mark token as used.
+        verificationTokenService.confirmToken(token);
+
+        // Mark user's email as verified and activate user account
         user.setEmailVerified(true);
         user.setAccountEnabled(true);
         user.setEmailVerifiedAt(Instant.now());
         user.setStatus(AccountStatus.ACTIVE);
 
+        repository.save(user);
         log.info("Email verified for user: {}", user.getEmail());
-        return helper.mapToFarmerDTO(repository.save(user));
     }
 
     // Request Login OTP
@@ -138,12 +139,8 @@ public class AuthenticationService {
 
         // Update last login time
         user.setLastLoginAt(Instant.now());
-        String jwtToken = jwtService.generateToken(
-                user.getId(),
-                user.getEmail(),
-                user.isEmailVerified(),
-                user.isAccountEnabled()
-        );
+
+        String jwtToken = jwtService.generateAccessToken(user.getId(), user.getEmail());
 
         repository.save(user);
 
