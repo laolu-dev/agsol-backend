@@ -9,9 +9,9 @@ import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
-import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.repositories.FarmBoundaryRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
+import com.tmdc.agsol.repositories.FarmerRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,13 +27,24 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class FarmBoundaryFileService {
-    private static final long MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("geojson", "kml", "zip", "shp");
-    private static final Set<String> ALLOWED_MIME_TYPES = Set.of(
-            "application/json",
-            "application/vnd.google-earth.kml+xml",
-            "application/zip",
-            "application/x-zip-compressed"
+    private static final long MAX_FILE_SIZE = 50 * 1024 * 1024;
+    private static final Map<String, Set<String>> ALLOWED_FILE_TYPES = Map.of(
+            "geojson", Set.of(
+                    "application/geo+json",
+                    "application/json"
+            ),
+            "kml", Set.of(
+                    "application/vnd.google-earth.kml+xml"
+            ),
+            "zip", Set.of(
+                    "application/zip",
+                    "application/x-zip-compressed"
+            ),
+            // shapefiles should only be accepted as ZIP
+            "shp", Set.of(
+                    "application/zip",
+                    "application/x-zip-compressed"
+            )
     );
 
     private final FarmBoundaryRepository repository;
@@ -220,35 +232,46 @@ public class FarmBoundaryFileService {
             throw new ValidationException("File cannot be empty");
         }
 
-        // Check file size
+        // File size check
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new ValidationException(
-                    String.format("File size exceeds maximum allowed size of %d MB",
-                            MAX_FILE_SIZE / (1024 * 1024))
+                    String.format(
+                            "File size exceeds maximum allowed size of %d MB",
+                            MAX_FILE_SIZE / (1024 * 1024)
+                    )
             );
         }
 
-        // Check file extension
         String filename = file.getOriginalFilename();
-        if (filename == null || !hasAllowedExtension(filename)) {
-            throw new ValidationException(
-                    "Invalid file type. Allowed types: " + String.join(", ", ALLOWED_EXTENSIONS)
-            );
+        if (filename == null || !filename.contains(".")) {
+            throw new ValidationException("Invalid file name");
         }
 
-        // Check MIME type
+        String extension = getFileExtension(filename);
         String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_MIME_TYPES.contains(contentType)) {
+
+        if (!isValidFileType(extension, contentType)) {
             throw new ValidationException(
-                    "Invalid file content type: " + contentType
+                    String.format(
+                            "Invalid file type. Extension '%s' does not match content type '%s'",
+                            extension,
+                            contentType
+                    )
             );
         }
     }
 
+    private boolean isValidFileType(String extension, String contentType) {
+        if (contentType == null) {
+            return false;
+        }
 
-    private boolean hasAllowedExtension(String filename) {
-        String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
-        return ALLOWED_EXTENSIONS.contains(extension);
+        Set<String> allowedMimeTypes = ALLOWED_FILE_TYPES.get(extension);
+        return allowedMimeTypes != null && allowedMimeTypes.contains(contentType);
+    }
+
+    private String getFileExtension(String filename) {
+        return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
     }
 
     private void validateFarmAccess(Farm farm, Farmer user, String action) {
