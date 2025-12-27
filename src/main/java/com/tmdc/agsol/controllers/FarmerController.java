@@ -45,7 +45,7 @@ public class FarmerController {
         farmerService.confirmEmail(token);
 
         URI redirectUri = URI.create(
-                "http://localhost:9000/verify-email?status=" + true
+                "http://localhost:9000/#/verify-email?status=" + true
         );
 
         return ResponseEntity.status(HttpStatus.FOUND) // 302
