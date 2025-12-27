@@ -70,7 +70,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
-                            new AuthenticatedFarmer(userId, email),
+                            new AuthenticatedFarmer(userId, email, user.getStatus()),
                             null,
                             Collections.emptyList()
                     );

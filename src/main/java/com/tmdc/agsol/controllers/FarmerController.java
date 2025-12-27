@@ -4,6 +4,7 @@ import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.requests.*;
+import com.tmdc.agsol.responses.AuthenticatedFarmer;
 import com.tmdc.agsol.responses.LoginResponse;
 import com.tmdc.agsol.services.FarmerService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -43,7 +45,7 @@ public class FarmerController {
         farmerService.confirmEmail(token);
 
         URI redirectUri = URI.create(
-                "https://localhost:9000/verify-email?status=success"
+                "https://localhost:9000/verify-email?status=" + true
         );
 
         return ResponseEntity.status(HttpStatus.FOUND) // 302
@@ -152,6 +154,19 @@ public class FarmerController {
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
                 .message("Successfully updated user.")
+                .data(user)
+                .build();
+
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<AuthenticatedFarmer>> me(Authentication authentication) {
+        AuthenticatedFarmer user = (AuthenticatedFarmer) authentication.getPrincipal();
+
+        ApiResponse<AuthenticatedFarmer> response = ApiResponse.<AuthenticatedFarmer>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Successfully fetched authentication")
                 .data(user)
                 .build();
 
