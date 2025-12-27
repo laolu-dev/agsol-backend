@@ -32,8 +32,8 @@ public class FarmerService {
     private final FarmerRepository repository;
     private final AppHelper helper;
 
-    @Value("${app.base-url}")
-    private String baseUrl;
+    @Value("${app.backend.base-url")
+    private String backendBaseUrl;
 
     // Sign Up
     @Transactional
@@ -224,6 +224,6 @@ public class FarmerService {
 
 
     private String generateConfirmationUrl(String token) {
-        return baseUrl + "/#/confirm-email?token=" + token;
+        return backendBaseUrl + "/auth/confirm-email?token=" + token;
     }
 }

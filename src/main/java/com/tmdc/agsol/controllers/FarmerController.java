@@ -10,6 +10,7 @@ import com.tmdc.agsol.services.FarmerService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -26,6 +27,9 @@ import java.util.UUID;
 @RequestMapping("/api/v1/auth")
 public class FarmerController {
     private final FarmerService farmerService;
+
+    @Value("${app.frontend.base-url}")
+    private String frontendBaseUrl;
 
     @PostMapping("/sign-up")
     public ResponseEntity<ApiResponse<FarmerDTO>> signUp(@RequestBody SignUpRequest request) {
@@ -45,7 +49,7 @@ public class FarmerController {
         farmerService.confirmEmail(token);
 
         URI redirectUri = URI.create(
-                "http://localhost:9000/#/verify-email?status=" + true
+                frontendBaseUrl + "/#/verify-email?status=" + true
         );
 
         return ResponseEntity.status(HttpStatus.FOUND) // 302
