@@ -32,7 +32,7 @@ public class FarmerService {
     private final FarmerRepository repository;
     private final AppHelper helper;
 
-    @Value("${app.backend.base-url")
+    @Value("${app.backend.base-url}")
     private String backendBaseUrl;
 
     // Sign Up
