@@ -29,7 +29,7 @@ import java.util.UUID;
 public class FarmBoundaryFileService {
     private static final long MAX_FILE_SIZE = 50 * 1024 * 1024;
     private static final Map<String, Set<String>> ALLOWED_FILE_TYPES = Map.of(
-            "geojson", Set.of(
+            "json", Set.of(
                     "application/geo+json",
                     "application/json"
             ),
