@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+# Vercel builds and runs this image on Fluid compute (see vercel.json).
+# Also works locally: docker build -f Dockerfile.vercel -t agsol-backend .
+
+# ---------- Build stage ----------
+# Same Maven version as .mvn/wrapper/maven-wrapper.properties
+FROM maven:3.9.11-eclipse-temurin-21 AS build
+WORKDIR /workspace
+
+# Resolve dependencies first so they are cached between builds
+COPY pom.xml ./
+RUN mvn -B -q dependency:go-offline
+
+COPY src/ src/
+# Tests run in CI before deploy; the image build only packages
+RUN mvn -B -q -DskipTests package \
+    && java -Djarmode=tools -jar target/agsol-*.jar extract --layers --launcher --destination extracted
+
+# ---------- Runtime stage ----------
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+
+RUN groupadd --system app && useradd --system --gid app --no-create-home app
+
+# Layered copy: dependencies change rarely, application code changes often
+COPY --from=build /workspace/extracted/dependencies/ ./
+COPY --from=build /workspace/extracted/spring-boot-loader/ ./
+COPY --from=build /workspace/extracted/snapshot-dependencies/ ./
+COPY --from=build /workspace/extracted/application/ ./
+
+USER app
+
+# Safe default; the dev Vercel project overrides this with SPRING_PROFILES_ACTIVE=dev
+ENV SPRING_PROFILES_ACTIVE=prod \
+    PORT=8080 \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
+
+EXPOSE 8080
+
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

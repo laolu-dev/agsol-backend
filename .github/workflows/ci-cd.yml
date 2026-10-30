@@ -1,0 +1,103 @@
+# Branch flow:  feat/* --PR--> dev --PR--> main
+#   pull request -> test
+#   push to dev  -> test -> migrate dev DB  -> deploy Vercel project agsol-backend-dev
+#   push to main -> test -> migrate prod DB -> deploy Vercel project agsol-backend-prod
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   VERCEL_TOKEN, VERCEL_ORG_ID
+#   VERCEL_PROJECT_ID_DEV, VERCEL_PROJECT_ID_PROD
+#   FLYWAY_URL_DEV,  FLYWAY_USER_DEV,  FLYWAY_PASSWORD_DEV   (session pooler, port 5432)
+#   FLYWAY_URL_PROD, FLYWAY_USER_PROD, FLYWAY_PASSWORD_PROD
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_CLI_VERSION: "64.3.1"
+  FLYWAY_IMAGE: "flyway/flyway:11"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: agsol_test
+          POSTGRES_USER: postgres
+          # Throwaway CI database: no password needed
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/agsol_test
+      TEST_DATABASE_USERNAME: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build and test
+        run: ./mvnw -B verify
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    # One deploy per environment at a time; never cancel a migration midway
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run database migrations
+        env:
+          FLYWAY_URL: ${{ github.ref_name == 'main' && secrets.FLYWAY_URL_PROD || secrets.FLYWAY_URL_DEV }}
+          FLYWAY_USER: ${{ github.ref_name == 'main' && secrets.FLYWAY_USER_PROD || secrets.FLYWAY_USER_DEV }}
+          FLYWAY_PASSWORD: ${{ github.ref_name == 'main' && secrets.FLYWAY_PASSWORD_PROD || secrets.FLYWAY_PASSWORD_DEV }}
+        run: |
+          for cmd in info migrate; do
+            docker run --rm \
+              -e FLYWAY_URL -e FLYWAY_USER -e FLYWAY_PASSWORD \
+              -v "$PWD/src/main/resources/db/migration:/flyway/sql:ro" \
+              "$FLYWAY_IMAGE" -locations=filesystem:/flyway/sql -validateMigrationNaming=true "$cmd"
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Each environment is its own Vercel project, deployed to that project's
+      # production target so Vercel Cron runs in both dev and prod.
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ github.ref_name == 'main' && secrets.VERCEL_PROJECT_ID_PROD || secrets.VERCEL_PROJECT_ID_DEV }}
+        run: |
+          npm install --global --no-fund --no-audit "vercel@${VERCEL_CLI_VERSION}"
+          url=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"

@@ -9,7 +9,6 @@ import com.tmdc.agsol.repositories.VerificationTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -84,9 +83,8 @@ public class VerificationTokenService {
     }
 
     /**
-     * Clean up expired tokens (call this periodically)
+     * Clean up expired tokens. Triggered daily by Vercel Cron via CronController.
      */
-    @Scheduled(cron = "0 0 2 * * ?")
     @Transactional
     public void deleteExpiredTokens() {
         tokenRepository.deleteByExpiredAtBefore(Instant.now());

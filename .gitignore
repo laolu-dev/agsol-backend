@@ -33,3 +33,9 @@ build/
 .vscode/
 
 .env
+### Vercel / CI ###
+.vercel/
+.m2/
+
+# Added by ggshield
+.cache_ggshield
