@@ -1,7 +1,7 @@
 # Branch flow:  feat/* --PR--> dev --PR--> main
 #   pull request -> test
-#   push to dev  -> test -> migrate dev DB  -> deploy Vercel project agsol-api-dev
-#   push to main -> test -> migrate prod DB -> deploy Vercel project agsol-api
+#   push to dev  -> test -> migrate dev DB  -> deploy Vercel project agsol-backend-dev
+#   push to main -> test -> migrate prod DB -> deploy Vercel project agsol-backend-prod
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   VERCEL_TOKEN, VERCEL_ORG_ID

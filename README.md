@@ -4,11 +4,11 @@ Spring Boot 3.5 / Java 21 backend for AgSol. PostgreSQL and file storage run on 
 
 ## Environments
 
-| Environment | Git branch | Spring profile | Vercel project  | Database          |
-|-------------|------------|----------------|-----------------|-------------------|
-| local       | any        | `local`        | –               | local PostgreSQL  |
-| dev         | `dev`      | `dev`          | `agsol-api-dev` | Supabase (dev)    |
-| prod        | `main`     | `prod`         | `agsol-api`     | Supabase `agsol`  |
+| Environment | Git branch | Spring profile | Vercel project       | Supabase project     |
+|-------------|------------|----------------|----------------------|----------------------|
+| local       | any        | `local`        | –                    | local PostgreSQL     |
+| dev         | `dev`      | `dev`          | `agsol-backend-dev`  | `agsol-backend-dev`  |
+| prod        | `main`     | `prod`         | `agsol-backend-prod` | `agsol-backend-prod` |
 
 ## Branching
 
@@ -65,7 +65,7 @@ Set these under Settings → Secrets and variables → Actions → **Repository 
 |------------------------------------------------|------------------------------------------------------------------------|
 | `VERCEL_TOKEN`                                 | Vercel → Account Settings → Tokens                                     |
 | `VERCEL_ORG_ID`                                | Vercel team ID (`.vercel/project.json` after running `vercel link`)    |
-| `VERCEL_PROJECT_ID_DEV` / `_PROD`              | Project IDs of `agsol-api-dev` / `agsol-api`                           |
+| `VERCEL_PROJECT_ID_DEV` / `_PROD`              | Project IDs of `agsol-backend-dev` / `agsol-backend-prod`                           |
 | `FLYWAY_URL_DEV` / `_PROD`                     | `jdbc:postgresql://aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require` (**session** pooler) |
 | `FLYWAY_USER_DEV` / `_PROD`                    | `postgres.<project-ref>`                                               |
 | `FLYWAY_PASSWORD_DEV` / `_PROD`                | Supabase database password                                             |
@@ -74,9 +74,9 @@ Migrations use the **session** pooler on port 5432, because Flyway needs session
 
 ## Vercel setup (one-time)
 
-1. Create two Vercel projects, `agsol-api-dev` and `agsol-api`. Don't connect a Git repository to either; CI deploys them.
+1. Create two Vercel projects, `agsol-backend-dev` and `agsol-backend-prod`. Don't connect a Git repository to either; CI deploys them.
 2. In each project, set the environment variables from `.env.example` for the **Production** target:
-   - `SPRING_PROFILES_ACTIVE` is `dev` for `agsol-api-dev` and `prod` for `agsol-api`.
+   - `SPRING_PROFILES_ACTIVE` is `dev` for `agsol-backend-dev` and `prod` for `agsol-backend-prod`.
    - `PORT=8080`
    - `DATABASE_URL` is that environment's Supabase **transaction** pooler URL (port 6543).
    - Generate new values for `JWT_SECRET_KEY` and `CRON_SECRET` in each project. Never share them between dev and prod.

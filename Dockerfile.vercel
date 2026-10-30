@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Vercel builds and runs this image on Fluid compute (see vercel.json).
-# Also works locally: docker build -f Dockerfile.vercel -t agsol-api .
+# Also works locally: docker build -f Dockerfile.vercel -t agsol-backend .
 
 # ---------- Build stage ----------
 # Same Maven version as .mvn/wrapper/maven-wrapper.properties
