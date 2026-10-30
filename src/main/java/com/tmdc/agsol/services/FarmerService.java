@@ -3,6 +3,8 @@ package com.tmdc.agsol.services;
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.enums.AccountStatus;
+import com.tmdc.agsol.events.LoginOtpRequested;
+import com.tmdc.agsol.events.VerificationEmailRequested;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
 import com.tmdc.agsol.exception.UnauthorizedException;
@@ -15,6 +17,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +30,7 @@ import java.util.UUID;
 public class FarmerService {
     private final OtpService otpService;
     private final JwtService jwtService;
-    private final EmailService emailService;
+    private final ApplicationEventPublisher eventPublisher;
     private final VerificationTokenService verificationTokenService;
     private final FarmerRepository repository;
     private final AppHelper helper;
@@ -58,11 +61,11 @@ public class FarmerService {
         String token = verificationTokenService.generateToken(user);
         String confirmationUrl = generateConfirmationUrl(token);
 
-        emailService.sendVerificationEmail(
+        eventPublisher.publishEvent(new VerificationEmailRequested(
                 request.email(),
                 request.firstName(),
                 confirmationUrl
-        );
+        ));
 
         return helper.mapToFarmerDTO(user);
     }
@@ -79,7 +82,7 @@ public class FarmerService {
         String token = verificationTokenService.generateToken(user);
         String confirmationUrl = generateConfirmationUrl(token);
 
-        emailService.sendVerificationEmail(request.email(), user.getFirstName(), confirmationUrl);
+        eventPublisher.publishEvent(new VerificationEmailRequested(request.email(), user.getFirstName(), confirmationUrl));
     }
 
     // Verify Email
@@ -113,7 +116,7 @@ public class FarmerService {
 
         String otpCode = otpService.generateCode(request.email()).getOtpCode();
 
-        emailService.sendOtp(request.email(), user.getFirstName(), otpCode);
+        eventPublisher.publishEvent(new LoginOtpRequested(request.email(), user.getFirstName(), otpCode));
         log.info("Login OTP sent to: {}", request.email());
     }
 
@@ -124,7 +127,7 @@ public class FarmerService {
 
         String otpCode = otpService.generateCode(request.email()).getOtpCode();
 
-        emailService.sendOtp(request.email(), user.getFirstName(), otpCode); // FIXED
+        eventPublisher.publishEvent(new LoginOtpRequested(request.email(), user.getFirstName(), otpCode));
         log.info("Login OTP resent to: {}", request.email());
     }
 

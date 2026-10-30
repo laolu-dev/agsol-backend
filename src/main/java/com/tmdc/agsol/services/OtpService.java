@@ -51,6 +51,10 @@ public class OtpService {
         otpRepository.save(otp);
     }
 
+    @Transactional
+    public void deleteExpiredCodes() {
+        otpRepository.deleteByExpiresAtBefore(Instant.now());
+    }
 
     // Helper method to generate 4-digit OTP
     private String generateOTP() {

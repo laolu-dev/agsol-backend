@@ -18,6 +18,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -31,6 +32,24 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    /**
+     * Endpoints that never require a JWT. Shared with SecurityConfiguration so the
+     * filter and the authorization rules cannot drift apart.
+     */
+    public static final String[] PUBLIC_PATHS = {
+            "/api/v1/auth/sign-up",
+            "/api/v1/auth/confirm-email",
+            "/api/v1/auth/resend-code",
+            "/api/v1/auth/resend-verification-email",
+            "/api/v1/auth/login/**",
+            "/internal/cron/**",
+            "/error",
+            "/actuator/health",
+            "/actuator/health/**"
+    };
+
+    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+
     private final JwtService jwtService;
     private final FarmerRepository farmerRepository;
 
@@ -84,7 +103,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         } catch (JwtAuthenticationException ex) {
             log.warn("JWT authentication failed: {}", ex.getMessage());
-            sendUnauthorizedResponse(response, ex.getMessage());
+            sendUnauthorizedResponse(request, response, ex.getMessage());
         }
     }
 
@@ -109,20 +128,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isPublicEndpoint(HttpServletRequest request) {
         String path = request.getRequestURI();
-        String method = request.getMethod();
-
-        // Add your public endpoints here
-        return (path.startsWith("/api/v1/auth") &&
-                (path.endsWith("/sign-up")
-                        || path.endsWith("/confirm-email")
-                        || path.endsWith("/resend-code")
-                        || path.endsWith("/resend-verification-email")
-                        || path.endsWith("/login/**")))
-                || path.startsWith("/api/public/")
-                || (path.equals("/actuator/health") && "GET".equals(method));
+        for (String pattern : PUBLIC_PATHS) {
+            if (PATH_MATCHER.match(pattern, path)) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    private void sendUnauthorizedResponse(HttpServletResponse response, String message) throws IOException {
+    private void sendUnauthorizedResponse(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String message
+    ) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json;charset=UTF-8");
 
@@ -130,7 +148,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         errorResponse.put("error", "Unauthorized");
         errorResponse.put("message", message);
         errorResponse.put("timestamp", Instant.now().toString());
-        errorResponse.put("path", ((HttpServletRequest) response).getRequestURI());
+        errorResponse.put("path", request.getRequestURI());
 
         ObjectMapper mapper = new ObjectMapper();
         response.getWriter().write(mapper.writeValueAsString(errorResponse));
