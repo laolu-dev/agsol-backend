@@ -4,16 +4,16 @@ import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.enums.AccountStatus;
 import com.tmdc.agsol.events.LoginOtpRequested;
+import com.tmdc.agsol.events.StoredFilesDeleted;
 import com.tmdc.agsol.events.VerificationEmailRequested;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
-import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
+import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.requests.*;
 import com.tmdc.agsol.responses.LoginResponse;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -40,7 +41,7 @@ public class FarmerService {
 
     // Sign Up
     @Transactional
-    public FarmerDTO signUp(@Valid SignUpRequest request) {
+    public FarmerDTO signUp(SignUpRequest request) {
         // Validate email format
         validateEmailFormat(request.email());
 
@@ -70,19 +71,15 @@ public class FarmerService {
         return helper.mapToFarmerDTO(user);
     }
 
+    /**
+     * Sends a new verification email when the account exists and is unverified. Answers the
+     * same way in every case, so the endpoint can't be used to find out which emails exist.
+     */
     @Transactional
-    public void resendVerificationEmail(@Valid ResendRequest request) {
-        Farmer user = repository.findByEmail(request.email())
-                .orElseThrow(() -> new NotFoundException("User not found"));
-
-        if (user.isEmailVerified()) {
-            throw new ValidationException("Email already verified");
-        }
-
-        String token = verificationTokenService.generateToken(user);
-        String confirmationUrl = generateConfirmationUrl(token);
-
-        eventPublisher.publishEvent(new VerificationEmailRequested(request.email(), user.getFirstName(), confirmationUrl));
+    public void resendVerificationEmail(ResendRequest request) {
+        repository.findByEmail(request.email())
+                .filter(user -> !user.isEmailVerified())
+                .ifPresent(this::sendVerificationEmail);
     }
 
     // Verify Email
@@ -109,34 +106,42 @@ public class FarmerService {
         log.info("Email verified for user: {}", user.getEmail());
     }
 
-    // Request Login OTP
+    /**
+     * Emails a login code to an active account. Unknown and disabled accounts get nothing,
+     * and unverified accounts get the verification email again; the caller always sees
+     * the same response, so the endpoint can't be used to find out which emails exist.
+     */
     @Transactional
-    public void sendOtpCode(@Valid SendLoginOtpRequest request) {
-        Farmer user = validateUserForOtpLogin(request.email());
+    public void requestLoginCode(String email) {
+        Farmer user = repository.findByEmail(email).orElse(null);
 
-        String otpCode = otpService.generateCode(request.email()).getOtpCode();
+        // Unverified accounts are also disabled until they verify, so only a verified
+        // and disabled account counts as deactivated
+        if (user == null || (user.isEmailVerified() && !user.isAccountEnabled())) {
+            log.info("Login code requested for an unknown or disabled account");
+            return;
+        }
 
-        eventPublisher.publishEvent(new LoginOtpRequested(request.email(), user.getFirstName(), otpCode));
-        log.info("Login OTP sent to: {}", request.email());
+        if (!user.isEmailVerified()) {
+            sendVerificationEmail(user);
+            return;
+        }
+
+        otpService.generateCode(email).ifPresentOrElse(
+                code -> {
+                    eventPublisher.publishEvent(new LoginOtpRequested(email, user.getFirstName(), code));
+                    log.info("Login code sent to: {}", email);
+                },
+                () -> log.info("Login code for {} requested again within the cooldown; not sent", email)
+        );
     }
-
-    // Resend Verification OTP
-    @Transactional
-    public void resendLoginOtp(@Valid ResendRequest request) {
-        Farmer user = validateUserForOtpLogin(request.email());
-
-        String otpCode = otpService.generateCode(request.email()).getOtpCode();
-
-        eventPublisher.publishEvent(new LoginOtpRequested(request.email(), user.getFirstName(), otpCode));
-        log.info("Login OTP resent to: {}", request.email());
-    }
-
 
     // Verify Login OTP
     @Transactional
-    public LoginResponse verifyOtpCode(@Valid VerifyLoginOtpRequest request) {
+    public LoginResponse verifyOtpCode(VerifyLoginOtpRequest request) {
         Farmer user = repository.findByEmail(request.email())
-                .orElseThrow(() -> new NotFoundException("User not found"));
+                .filter(farmer -> farmer.isEmailVerified() && farmer.isAccountEnabled())
+                .orElseThrow(() -> new ValidationException(OtpService.INVALID_CODE));
 
         otpService.verifyCode(request.email(), request.otpCode());
 
@@ -155,8 +160,17 @@ public class FarmerService {
         );
     }
 
+    // Logout: every token issued so far stops working
+    @Transactional
+    public void logout(UUID id) {
+        repository.findById(id).ifPresent(user -> {
+            user.setTokensValidAfter(Instant.now());
+            repository.save(user);
+        });
+    }
 
     // Get User Profile
+    @Transactional(readOnly = true)
     public FarmerDTO getUserProfile(UUID id) {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
@@ -166,7 +180,7 @@ public class FarmerService {
 
     //  Update User
     @Transactional
-    public FarmerDTO updateUserProfile(UUID id, @Valid UpdateFarmerRequest request) {
+    public FarmerDTO updateUserProfile(UUID id, UpdateFarmerRequest request) {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
@@ -202,7 +216,17 @@ public class FarmerService {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
+        List<String> storedFiles = user.getFarms().stream()
+                .flatMap(farm -> farm.getFiles().stream())
+                .map(FarmBoundaryFile::getFilePath)
+                .toList();
+
+        // verification_tokens references farmer without ON DELETE CASCADE
+        verificationTokenService.deleteTokensFor(user);
+        otpService.deleteCodesFor(user.getEmail());
         repository.delete(user);
+        eventPublisher.publishEvent(new StoredFilesDeleted(storedFiles));
+
         log.warn("Account deleted: {}", user.getEmail());
     }
 
@@ -212,17 +236,13 @@ public class FarmerService {
         }
     }
 
-    private Farmer validateUserForOtpLogin(String email) {
-        Farmer user = repository.findByEmail(email)
-                .orElseThrow(() -> new NotFoundException("User not found"));
-
-        if (!user.isEmailVerified())
-            throw new UnauthorizedException("Please verify your email first");
-
-        if (!user.isAccountEnabled())
-            throw new UnauthorizedException("Account is deactivated. Please contact support.");
-
-        return user;
+    private void sendVerificationEmail(Farmer user) {
+        verificationTokenService.generateTokenIfCooledDown(user).ifPresentOrElse(
+                token -> eventPublisher.publishEvent(new VerificationEmailRequested(
+                        user.getEmail(), user.getFirstName(), generateConfirmationUrl(token))),
+                () -> log.info("Verification email for {} requested again within the cooldown; not sent",
+                        user.getEmail())
+        );
     }
 
 

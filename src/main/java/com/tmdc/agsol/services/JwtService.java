@@ -18,6 +18,8 @@ import java.util.function.Function;
 @Slf4j
 @Service
 public class JwtService {
+    private static final String ISSUED_AT_MILLIS = "iat_ms";
+
     private final Key signingKey;
     private final JwtParser jwtParser;
     private final Long jwtExpiration;
@@ -53,6 +55,8 @@ public class JwtService {
         return Jwts.builder()
                 .setSubject(email)
                 .claim("uid", userId.toString())
+                // iat only has second precision; logout revocation needs milliseconds
+                .claim(ISSUED_AT_MILLIS, now.toEpochMilli())
                 .setIssuedAt(Date.from(now))
                 .setExpiration(Date.from(now.plus(jwtExpiration, ChronoUnit.HOURS)))
                 .signWith(signingKey, SignatureAlgorithm.HS256)
@@ -76,6 +80,13 @@ public class JwtService {
 
     public String extractEmail(String token) {
         return extractClaim(token, Claims::getSubject);
+    }
+
+    public Instant extractIssuedAt(String token) {
+        return extractClaim(token, claims -> {
+            Long millis = claims.get(ISSUED_AT_MILLIS, Long.class);
+            return millis != null ? Instant.ofEpochMilli(millis) : claims.getIssuedAt().toInstant();
+        });
     }
 
     public Date extractExpiration(String token) {

@@ -19,9 +19,15 @@ public interface VerificationTokenRepository extends JpaRepository<VerificationT
 
     Optional<VerificationToken> findByFarmerAndUsedFalse(Farmer farmer);
 
+    Optional<VerificationToken> findFirstByFarmerOrderByCreatedAtDesc(Farmer farmer);
+
     @Modifying
     @Query("DELETE FROM VerificationToken v WHERE v.farmer = :farmer AND v.used = false")
     void deleteUnusedTokensByFarmer(@Param("farmer") Farmer farmer);
+
+    @Modifying
+    @Query("DELETE FROM VerificationToken v WHERE v.farmer = :farmer")
+    void deleteAllByFarmer(@Param("farmer") Farmer farmer);
 
     @Modifying
     @Transactional

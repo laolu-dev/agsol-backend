@@ -106,16 +106,22 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
 
 ## 4. Hardening plan (from the initial review)
 
-- [ ] **Phase 0, security:**
-  - Fix ownership checks (IDOR) on `/profile/{id}`, `/farms/farmer/{id}`, `/farms/{id}/farmer/{farmerId}` and the boundary endpoints. Derive the farmer from the JWT, not the URL.
-  - Limit OTP attempts and resends, and rate-limit login.
-  - Review JWT expiry and logout.
-  - Make the `geo_files` bucket private and serve files through signed URLs.
+- [x] **Phase 0, security** (`feat/phase0-security`): ownership checks, login-code hardening, logout revocation, file upload/download fixes, request validation, JSON 401/403, and API tests.
+- [ ] **Phase 0 follow-ups that need the frontend:**
+  - Make the code input accept **6 digits**. Until then, set `OTP_LENGTH=4` in Vercel (weaker: about 4 in 10,000 guesses per code instead of 4 in 1,000,000).
+  - Call logout at `/api/v1/auth/logout` (the old `/api/v1/auth/auth/logout` still works).
+  - Send `PUT /api/v1/auth/profile/{id}` as a JSON body; it used to bind from query parameters.
+  - The login, resend-code and resend-verification responses no longer say whether the account exists; show their message as-is.
+- [ ] **Phase 0 follow-ups on the backend:**
+  - Make the `geo_files` bucket private. Responses still return the public URL in `filePath`; the frontend must switch to the download endpoint first.
+  - **Uploads over 4.5 MB probably fail on Vercel.** Vercel Functions cap request bodies at 4.5 MB whatever `max-file-size` says; test a 5 MB upload on dev to confirm this applies to the container runtime too. If it does, switch to signed upload URLs (the browser uploads straight to Supabase Storage), or cap uploads at 4 MB.
+  - Rate-limit by IP at the edge (Vercel Firewall rules on `/api/v1/auth/*`). In-app limits wouldn't hold, since instances scale out and restart. Per-email limits already exist: one code per minute, 5 guesses per code.
+  - Sign-up still answers 409 for an existing email, which reveals that the account exists.
+  - JWT: refresh tokens, `iss`/`aud` claims, and upgrading jjwt from 0.11 to 0.12.
 - [ ] **Phase 1, correctness:**
-  - Fix the logout path, currently `/api/v1/auth/auth/logout`.
-  - Return 401, not 403, when a protected endpoint is called with no token (add an `AuthenticationEntryPoint`).
-  - Fix validation and error responses.
+  - Lowercase and trim emails on sign-up and login (existing mixed-case emails need a data migration first).
   - Make verification tokens unique and non-null.
+  - Replace `@Data` on entities, and finish or remove the half-built soft delete.
 - [ ] **Phase 2, performance:** the indexes in section 2, and lazy loading or N+1 queries on farms and files.
 - [ ] **Phase 3, operations:** structured logs, error tracking, uptime checks on `/actuator/health`, and database backups and restore drills.
 - [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.

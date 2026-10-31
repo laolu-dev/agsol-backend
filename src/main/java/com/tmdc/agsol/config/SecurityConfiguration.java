@@ -1,5 +1,6 @@
 package com.tmdc.agsol.config;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -50,6 +51,16 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(JwtAuthenticationFilter.PUBLIC_PATHS).permitAll()
                         .anyRequest().authenticated()
+                )
+
+                // JSON 401 when no credentials were sent, JSON 403 when access is refused
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, e) -> JwtAuthenticationFilter.writeError(
+                                request, response, HttpServletResponse.SC_UNAUTHORIZED,
+                                "Unauthorized", "Authentication required"))
+                        .accessDeniedHandler((request, response, e) -> JwtAuthenticationFilter.writeError(
+                                request, response, HttpServletResponse.SC_FORBIDDEN,
+                                "Forbidden", "Access denied"))
                 )
 
                 // ✅ Custom JWT Cookie Filter

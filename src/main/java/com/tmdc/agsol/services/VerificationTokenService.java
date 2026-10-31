@@ -12,8 +12,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -24,6 +26,22 @@ public class VerificationTokenService {
 
     @Value("${app.verification.token.expiry-hours}")
     private int expiryHours;
+
+    @Value("${app.verification.resend-cooldown:60s}")
+    private Duration resendCooldown;
+
+    /**
+     * Like {@link #generateToken}, but returns empty when the farmer's last token was issued
+     * less than the cooldown ago, so one address can't be flooded with emails.
+     */
+    @Transactional
+    public Optional<String> generateTokenIfCooledDown(Farmer farmer) {
+        boolean tooSoon = tokenRepository.findFirstByFarmerOrderByCreatedAtDesc(farmer)
+                .map(latest -> latest.getCreatedAt().plus(resendCooldown).isAfter(Instant.now()))
+                .orElse(false);
+
+        return tooSoon ? Optional.empty() : Optional.of(generateToken(farmer));
+    }
 
     /**
      * Generate verification token for user
@@ -80,6 +98,11 @@ public class VerificationTokenService {
         return tokenRepository.findByToken(token)
                 .map(VerificationToken::getFarmer)
                 .orElseThrow(() -> new NotFoundException("Token not found or invalid"));
+    }
+
+    @Transactional
+    public void deleteTokensFor(Farmer farmer) {
+        tokenRepository.deleteAllByFarmer(farmer);
     }
 
     /**

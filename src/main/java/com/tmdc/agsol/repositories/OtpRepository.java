@@ -9,9 +9,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface OtpRepository extends JpaRepository<OtpCode, String> {
-    Optional<OtpCode> findByEmailAndOtpCode(String email, String otpCode);
-
     List<OtpCode> findByEmail(String email);
+
+    Optional<OtpCode> findFirstByEmailOrderByCreatedAtDesc(String email);
+
+    @Modifying
+    void deleteByEmail(String email);
 
     @Modifying
     void deleteByExpiresAtBefore(Instant expiresAt);

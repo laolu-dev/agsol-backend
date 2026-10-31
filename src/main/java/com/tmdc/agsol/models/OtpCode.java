@@ -23,8 +23,11 @@ public class OtpCode {
     @Column(nullable = false)
     private String email;
 
-    @Column(nullable = false, length = 4)
+    @Column(nullable = false, length = 6)
     private String otpCode;
+
+    @Column(nullable = false)
+    private int attempts;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -40,6 +43,7 @@ public class OtpCode {
     @PrePersist
     public void prePersist() {
         verified = false;
+        attempts = 0;
         createdAt = Instant.now();
         expiresAt = createdAt.plusSeconds(300);
     }

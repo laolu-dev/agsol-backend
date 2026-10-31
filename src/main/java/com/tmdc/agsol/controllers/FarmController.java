@@ -5,10 +5,13 @@ import com.tmdc.agsol.dtos.FarmDTO;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.requests.UpdateFarmRequest;
+import com.tmdc.agsol.responses.AuthenticatedFarmer;
 import com.tmdc.agsol.services.FarmService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,8 +24,11 @@ public class FarmController {
     private final FarmService farmService;
 
     @PostMapping()
-    public ResponseEntity<ApiResponse<FarmDTO>> createFarm(@RequestBody CreateFarmRequest request) {
-        FarmDTO farm = farmService.createFarm(request);
+    public ResponseEntity<ApiResponse<FarmDTO>> createFarm(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
+            @Valid @RequestBody CreateFarmRequest request
+    ) {
+        FarmDTO farm = farmService.createFarm(request, farmer.id());
 
         ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -35,8 +41,11 @@ public class FarmController {
 
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<FarmDTO>> getFarm(@PathVariable UUID id) {
-        FarmDTO farm = farmService.getFarmById(id);
+    public ResponseEntity<ApiResponse<FarmDTO>> getFarm(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
+            @PathVariable UUID id
+    ) {
+        FarmDTO farm = farmService.getFarmById(id, farmer.id());
 
         ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -49,7 +58,11 @@ public class FarmController {
 
 
     @GetMapping("/farmer/{id}")
-    public ResponseEntity<ApiResponse<List<FarmDTO>>> getFarmsByFarmerId(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<List<FarmDTO>>> getFarmsByFarmerId(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
+            @PathVariable UUID id
+    ) {
+        farmer.requireSelf(id);
         List<FarmDTO> farms = farmService.getFarmsByFarmerId(id);
 
         ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
@@ -63,9 +76,11 @@ public class FarmController {
 
     @GetMapping("/search/farmer/{id}")
     public ResponseEntity<ApiResponse<List<FarmDTO>>> searchUserFarms(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
             @PathVariable UUID id,
             @RequestParam String query
     ) {
+        farmer.requireSelf(id);
         List<FarmDTO> farms = farmService.searchMyFarms(id, query);
 
         ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
@@ -79,10 +94,11 @@ public class FarmController {
 
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<FarmDTO>> updateFarm(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
             @PathVariable UUID id,
-            @RequestBody UpdateFarmRequest request
+            @Valid @RequestBody UpdateFarmRequest request
     ) {
-        FarmDTO farm = farmService.updateFarm(id, request);
+        FarmDTO farm = farmService.updateFarm(id, request, farmer.id());
 
         ApiResponse<FarmDTO> response = ApiResponse.<FarmDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -95,10 +111,12 @@ public class FarmController {
 
     @DeleteMapping("/{id}/farmer/{farmerId}")
     public ResponseEntity<ApiResponse<Void>> deleteFarm(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
             @PathVariable UUID id,
             @PathVariable UUID farmerId
     ) {
-        farmService.deleteFarm(id, farmerId);
+        farmer.requireSelf(farmerId);
+        farmService.deleteFarm(id, farmer.id());
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .status(ApiStatus.SUCCESS)
