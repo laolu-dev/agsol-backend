@@ -1,5 +1,6 @@
 package com.tmdc.agsol.services;
 
+import com.tmdc.agsol.config.LogMasking;
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmDTO;
 import com.tmdc.agsol.exception.ForbiddenException;
@@ -56,7 +57,7 @@ public class FarmService {
                 .build();
 
         farmRepository.save(farm);
-        log.info("Farm '{}' created by user: {}", farm.getFarmName(), user.getEmail());
+        log.info("Farm '{}' created by user: {}", farm.getFarmName(), LogMasking.email(user.getEmail()));
 
         return helper.mapToFarmDTO(farm);
     }
