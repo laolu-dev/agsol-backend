@@ -13,6 +13,7 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -143,6 +144,54 @@ public class CloudStorageService {
         }
     }
 
+
+    /**
+     * A URL the browser can PUT the file to directly, so large files never pass through
+     * this API (Vercel rejects request bodies over 4.5 MB). Supabase fixes its lifetime at
+     * 2 hours and doesn't limit size or type, so the upload is checked afterwards.
+     */
+    public String createSignedUploadUrl(String path) {
+        String url = String.format("%s/storage/v1/object/upload/sign/%s/%s", supabaseUrl, bucket, path);
+        return absoluteStorageUrl(postForSignedUrl(url, Map.of()));
+    }
+
+    /** A short-lived URL the browser can download the file from directly. Works for private buckets. */
+    public String createSignedDownloadUrl(String path, Duration lifetime) {
+        String url = String.format("%s/storage/v1/object/sign/%s/%s", supabaseUrl, bucket, path);
+        return absoluteStorageUrl(postForSignedUrl(url, Map.of("expiresIn", lifetime.toSeconds())));
+    }
+
+    private String postForSignedUrl(String url, Map<String, Object> body) {
+        HttpHeaders headers = createHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        try {
+            ResponseEntity<Map> response = restTemplateBuilder.exchange(
+                    url, HttpMethod.POST, new HttpEntity<>(body, headers), Map.class);
+
+            Map<?, ?> result = response.getBody();
+            // Upload signing answers {"url": ...}; download signing {"signedURL": ...}
+            Object signed = result == null ? null
+                    : result.containsKey("url") ? result.get("url")
+                    : result.containsKey("signedURL") ? result.get("signedURL")
+                    : result.get("signedUrl");
+            if (signed == null) {
+                throw new CloudStorageException("Storage returned no signed URL");
+            }
+            return signed.toString();
+        } catch (HttpClientErrorException | HttpServerErrorException e) {
+            log.error("HTTP error while signing {}: {} - {}", url, e.getStatusCode(), e.getResponseBodyAsString());
+            throw new CloudStorageException("Failed to create a signed URL");
+        }
+    }
+
+    // Storage returns paths relative to /storage/v1
+    private String absoluteStorageUrl(String signed) {
+        if (signed.startsWith("http")) {
+            return signed;
+        }
+        return supabaseUrl.replaceAll("/+$", "") + "/storage/v1" + (signed.startsWith("/") ? "" : "/") + signed;
+    }
 
     private HttpHeaders createHeaders() {
         HttpHeaders headers = new HttpHeaders();

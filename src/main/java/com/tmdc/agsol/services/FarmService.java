@@ -17,11 +17,13 @@ import com.tmdc.agsol.requests.UpdateFarmRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Slf4j
@@ -67,8 +69,8 @@ public class FarmService {
 
     // Get All Farms for a Specific Farmer
     @Transactional(readOnly = true)
-    public List<FarmDTO> getFarmsByFarmerId(UUID farmerId) {
-        return farmRepository.findByFarmerId(farmerId)
+    public List<FarmDTO> getFarmsByFarmerId(UUID farmerId, Pageable pageable) {
+        return farmRepository.findByFarmerIdOrderByCreatedAtDesc(farmerId, pageable)
                 .stream()
                 .map(helper::mapToFarmDTO)
                 .toList();
@@ -105,12 +107,21 @@ public class FarmService {
 
     // Search User's Farms
     @Transactional(readOnly = true)
-    public List<FarmDTO> searchMyFarms(UUID farmerId, String query) {
+    public List<FarmDTO> searchMyFarms(UUID farmerId, String query, Pageable pageable) {
         if (query == null || query.trim().isEmpty()) {
             throw new ValidationException("Enter a search query!");
         }
+        if (query.length() > 100) {
+            throw new ValidationException("Search query must be at most 100 characters");
+        }
 
-        return farmRepository.searchFarmsByFarmerIdAndSearchQuery(farmerId, query)
+        // Escape LIKE wildcards so "%" or "_" in a query match literally instead of everything
+        String escaped = query.trim().toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+
+        return farmRepository.searchFarmerFarms(farmerId, "%" + escaped + "%", pageable)
                 .stream()
                 .map(helper::mapToFarmDTO)
                 .toList();

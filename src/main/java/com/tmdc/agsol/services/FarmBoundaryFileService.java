@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,39 +55,103 @@ public class FarmBoundaryFileService {
     private final ApplicationEventPublisher eventPublisher;
     private final AppHelper helper;
 
+    private static final Duration DOWNLOAD_URL_LIFETIME = Duration.ofMinutes(5);
+
     public record DownloadedFile(byte[] content, String fileName, String contentType) {
+    }
+
+    public record UploadTarget(String uploadUrl, String storagePath) {
     }
 
     @Transactional
     public FarmBoundaryFileDTO uploadFile(UUID farmId, MultipartFile file, UUID farmerId) throws IOException {
         Farm farm = getOwnedFarm(farmId, farmerId);
 
-        // Check if farm already has a boundary
-        if (repository.existsByFarmId(farmId)) {
-            throw new ResourceAlreadyExistsException(
-                    "This farm already has a boundary file. Please delete the existing one first."
-            );
-        }
+        requireNoBoundary(farmId);
 
-        String extension = validateFile(file);
+        if (file == null || file.isEmpty()) {
+            throw new ValidationException("File cannot be empty");
+        }
+        validateSize(file.getSize());
+        String originalFilename = file.getOriginalFilename();
+        String extension = validateFileName(originalFilename);
         byte[] content = file.getBytes();
         validateContent(extension, content);
 
-        String originalFilename = file.getOriginalFilename();
-        String contentType = CONTENT_TYPES.get(extension);
         String storagePath = generateStoragePath(farmId, originalFilename);
-
-        storageService.upload(content, storagePath, contentType);
+        storageService.upload(content, storagePath, CONTENT_TYPES.get(extension));
         log.info("Uploaded boundary file for farm {} to {}", farmId, storagePath);
 
+        return saveBoundary(farm, storagePath, originalFilename, extension, content.length);
+    }
+
+    /**
+     * Step 1 of a direct upload: checks the farm and file name, and returns a signed URL the
+     * browser PUTs the file to. Files then never pass through this API, so Vercel's 4.5 MB
+     * request limit doesn't apply.
+     */
+    @Transactional(readOnly = true)
+    public UploadTarget prepareDirectUpload(UUID farmId, String fileName, UUID farmerId) {
+        getOwnedFarm(farmId, farmerId);
+        requireNoBoundary(farmId);
+        validateFileName(fileName);
+
+        String storagePath = generateStoragePath(farmId, fileName);
+        return new UploadTarget(storageService.createSignedUploadUrl(storagePath), storagePath);
+    }
+
+    /**
+     * Step 2 of a direct upload: checks what the browser uploaded, then records it. A file that
+     * fails the checks is deleted from storage.
+     */
+    @Transactional
+    public FarmBoundaryFileDTO confirmDirectUpload(UUID farmId, String storagePath, String fileName, UUID farmerId) {
+        Farm farm = getOwnedFarm(farmId, farmerId);
+        requireNoBoundary(farmId);
+        String extension = validateFileName(fileName);
+
+        // Only paths handed out for this farm by prepareDirectUpload are accepted
+        if (storagePath == null
+                || !storagePath.startsWith("farm-boundaries/" + farmId + "/")
+                || storagePath.contains("..")
+                || !storagePath.toLowerCase(Locale.ROOT).endsWith("." + extension)) {
+            throw new ValidationException("Invalid upload path");
+        }
+
+        byte[] content;
+        try {
+            content = storageService.download(storagePath);
+        } catch (NotFoundException e) {
+            throw new ValidationException("No uploaded file found. Upload the file before confirming.");
+        }
+
+        try {
+            validateSize(content.length);
+            validateContent(extension, content);
+        } catch (ValidationException e) {
+            storageService.delete(storagePath);
+            throw e;
+        }
+
+        return saveBoundary(farm, storagePath, fileName, extension, content.length);
+    }
+
+    @Transactional(readOnly = true)
+    public String createDownloadUrl(UUID farmId, UUID fileId, UUID farmerId) {
+        FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
+        return storageService.createSignedDownloadUrl(boundary.getFilePath(), DOWNLOAD_URL_LIFETIME);
+    }
+
+    private FarmBoundaryFileDTO saveBoundary(Farm farm, String storagePath, String originalFilename,
+                                             String extension, long size) {
         try {
             FarmBoundaryFile saved = repository.saveAndFlush(FarmBoundaryFile.builder()
                     .fileName(extractFileName(originalFilename))
                     .originalFileName(originalFilename)
                     .fileType(extension.equals("zip") ? "shp" : extension.equals("kml") ? "kml" : "geojson")
-                    .fileSize(file.getSize())
+                    .fileSize(size)
                     .filePath(storagePath)
-                    .contentType(contentType)
+                    .contentType(CONTENT_TYPES.get(extension))
                     .farm(farm)
                     .build());
 
@@ -122,18 +187,27 @@ public class FarmBoundaryFileService {
         log.info("Boundary file {} deleted from farm {}", fileId, farmId);
     }
 
-    /** Returns the file's extension once the file passes the basic checks. */
-    private String validateFile(MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new ValidationException("File cannot be empty");
+    private void requireNoBoundary(UUID farmId) {
+        if (repository.existsByFarmId(farmId)) {
+            throw new ResourceAlreadyExistsException(
+                    "This farm already has a boundary file. Please delete the existing one first."
+            );
         }
+    }
 
-        if (file.getSize() > MAX_FILE_SIZE) {
+    private static void validateSize(long size) {
+        if (size > MAX_FILE_SIZE) {
             throw new ValidationException(String.format(
                     "File size exceeds maximum allowed size of %d MB", MAX_FILE_SIZE / (1024 * 1024)));
         }
+    }
 
-        String filename = file.getOriginalFilename();
+    /**
+     * Returns the file's extension once the name passes the checks. The browser's content
+     * type is unreliable (often empty or application/octet-stream for these formats), so
+     * the content itself is checked separately.
+     */
+    private static String validateFileName(String filename) {
         if (filename == null || !filename.contains(".")) {
             throw new ValidationException("Invalid file name");
         }
@@ -145,9 +219,6 @@ public class FarmBoundaryFileService {
         if (!CONTENT_TYPES.containsKey(extension)) {
             throw new ValidationException("Unsupported file type. Upload a GeoJSON, KML or zipped shapefile.");
         }
-
-        // The browser's content type is unreliable (often empty or application/octet-stream
-        // for these formats), so the content itself is checked instead
         return extension;
     }
 

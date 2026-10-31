@@ -3,9 +3,14 @@ package com.tmdc.agsol.controllers;
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.dtos.FarmBoundaryFileDTO;
 import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.requests.BoundaryUploadRequest;
+import com.tmdc.agsol.requests.ConfirmBoundaryUploadRequest;
 import com.tmdc.agsol.responses.AuthenticatedFarmer;
+import com.tmdc.agsol.responses.SignedUrlResponse;
 import com.tmdc.agsol.services.FarmBoundaryFileService;
 import com.tmdc.agsol.services.FarmBoundaryFileService.DownloadedFile;
+import com.tmdc.agsol.services.FarmBoundaryFileService.UploadTarget;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +48,70 @@ public class FarmBoundaryController {
                 .build();
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * Direct upload, step 1: returns a signed URL to PUT the file to. Use this instead of the
+     * multipart upload for files over 4 MB, which Vercel rejects before they reach the API.
+     */
+    @PostMapping("/upload-url")
+    public ResponseEntity<ApiResponse<SignedUrlResponse>> createUploadUrl(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
+            @PathVariable UUID farmId,
+            @PathVariable UUID farmerId,
+            @Valid @RequestBody BoundaryUploadRequest request
+    ) {
+        farmer.requireSelf(farmerId);
+        UploadTarget target = service.prepareDirectUpload(farmId, request.fileName(), farmer.id());
+
+        ApiResponse<SignedUrlResponse> response = ApiResponse.<SignedUrlResponse>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Upload the file to this URL with a PUT request, then confirm it")
+                .data(new SignedUrlResponse(target.uploadUrl(), target.storagePath()))
+                .build();
+
+        return ResponseEntity.ok(response);
+    }
+
+    // Direct upload, step 2: checks the uploaded file and records it
+    @PostMapping("/confirm")
+    public ResponseEntity<ApiResponse<FarmBoundaryFileDTO>> confirmUpload(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
+            @PathVariable UUID farmId,
+            @PathVariable UUID farmerId,
+            @Valid @RequestBody ConfirmBoundaryUploadRequest request
+    ) {
+        farmer.requireSelf(farmerId);
+        FarmBoundaryFileDTO file = service.confirmDirectUpload(
+                farmId, request.storagePath(), request.fileName(), farmer.id());
+
+        ApiResponse<FarmBoundaryFileDTO> response = ApiResponse.<FarmBoundaryFileDTO>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("File uploaded successfully")
+                .data(file)
+                .build();
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    // A 5-minute URL to download the file straight from storage, for files of any size
+    @GetMapping("/{fileId}/download-url")
+    public ResponseEntity<ApiResponse<SignedUrlResponse>> createDownloadUrl(
+            @AuthenticationPrincipal AuthenticatedFarmer farmer,
+            @PathVariable UUID farmId,
+            @PathVariable UUID farmerId,
+            @PathVariable UUID fileId
+    ) {
+        farmer.requireSelf(farmerId);
+        String url = service.createDownloadUrl(farmId, fileId, farmer.id());
+
+        ApiResponse<SignedUrlResponse> response = ApiResponse.<SignedUrlResponse>builder()
+                .status(ApiStatus.SUCCESS)
+                .message("Download link valid for 5 minutes")
+                .data(new SignedUrlResponse(url, null))
+                .build();
+
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{fileId}/download")
