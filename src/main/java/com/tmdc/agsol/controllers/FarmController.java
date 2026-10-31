@@ -3,12 +3,15 @@ package com.tmdc.agsol.controllers;
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.dtos.FarmDTO;
 import com.tmdc.agsol.enums.ApiStatus;
+import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.requests.UpdateFarmRequest;
 import com.tmdc.agsol.responses.AuthenticatedFarmer;
 import com.tmdc.agsol.services.FarmService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -60,10 +63,12 @@ public class FarmController {
     @GetMapping("/farmer/{id}")
     public ResponseEntity<ApiResponse<List<FarmDTO>>> getFarmsByFarmerId(
             @AuthenticationPrincipal AuthenticatedFarmer farmer,
-            @PathVariable UUID id
+            @PathVariable UUID id,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
         farmer.requireSelf(id);
-        List<FarmDTO> farms = farmService.getFarmsByFarmerId(id);
+        List<FarmDTO> farms = farmService.getFarmsByFarmerId(id, pageOf(page, size));
 
         ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
                 .status(ApiStatus.SUCCESS)
@@ -78,10 +83,12 @@ public class FarmController {
     public ResponseEntity<ApiResponse<List<FarmDTO>>> searchUserFarms(
             @AuthenticationPrincipal AuthenticatedFarmer farmer,
             @PathVariable UUID id,
-            @RequestParam String query
+            @RequestParam String query,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
         farmer.requireSelf(id);
-        List<FarmDTO> farms = farmService.searchMyFarms(id, query);
+        List<FarmDTO> farms = farmService.searchMyFarms(id, query, pageOf(page, size));
 
         ApiResponse<List<FarmDTO>> response = ApiResponse.<List<FarmDTO>>builder()
                 .status(ApiStatus.SUCCESS)
@@ -124,5 +131,21 @@ public class FarmController {
                 .build();
 
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Paging is optional, so existing clients keep getting every farm (newest first).
+     * With ?page= the list is cut to one page of ?size= (default 20, at most 100).
+     */
+    private static Pageable pageOf(Integer page, Integer size) {
+        if (page == null && size == null) {
+            return Pageable.unpaged();
+        }
+        int pageNumber = page == null ? 0 : page;
+        int pageSize = size == null ? 20 : size;
+        if (pageNumber < 0 || pageSize < 1 || pageSize > 100) {
+            throw new ValidationException("page must be 0 or more, and size between 1 and 100");
+        }
+        return PageRequest.of(pageNumber, pageSize);
     }
 }

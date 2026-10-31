@@ -113,8 +113,6 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
   - Send `PUT /api/v1/auth/profile/{id}` as a JSON body; it used to bind from query parameters.
   - The login, resend-code and resend-verification responses no longer say whether the account exists; show their message as-is.
 - [ ] **Phase 0 follow-ups on the backend:**
-  - Make the `geo_files` bucket private. Responses still return the public URL in `filePath`; the frontend must switch to the download endpoint first.
-  - **Uploads over 4.5 MB probably fail on Vercel.** Vercel Functions cap request bodies at 4.5 MB whatever `max-file-size` says; test a 5 MB upload on dev to confirm this applies to the container runtime too. If it does, switch to signed upload URLs (the browser uploads straight to Supabase Storage), or cap uploads at 4 MB.
   - Rate-limit by IP at the edge (Vercel Firewall rules on `/api/v1/auth/*`). In-app limits wouldn't hold, since instances scale out and restart. Per-email limits already exist: one code per minute, 5 guesses per code.
   - Sign-up still answers 409 for an existing email, which reveals that the account exists.
   - JWT: refresh tokens, `iss`/`aud` claims, and upgrading jjwt from 0.11 to 0.12.
@@ -122,6 +120,10 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
 - [ ] **Phase 1 follow-ups:**
   - Once Phase 1 is live in **both** dev and prod, add a migration dropping `farmer.deleted`, `deleted_at` and `deleted_by`. It has to wait because, until then, instances running older code still write those columns.
   - Convert timestamp columns to `timestamptz` (they're `timestamp` read as UTC today, which works but is easy to misread).
-- [ ] **Phase 2, performance:** N+1 queries when mapping farms and files (the profile response embeds every farm and file), pagination, escaping `%`/`_` in search, and streaming uploads and downloads instead of loading whole files into memory.
+- [x] **Phase 2, performance** (`feat/phase2-performance`): batch fetching ends the per-farm queries, search treats `%`/`_` literally, lists can be paged, and files can go straight between the browser and Supabase Storage through signed URLs.
+- [ ] **Phase 2 follow-ups:**
+  - **Frontend:** upload with `POST …/boundaries/upload-url`, then `PUT` the file to the returned URL, then `POST …/boundaries/confirm`. Download with `GET …/boundaries/{fileId}/download-url`. Vercel rejects requests over 4.5 MB (confirmed on dev: `413 FUNCTION_PAYLOAD_TOO_LARGE`), so the existing multipart upload and byte download only work for small files.
+  - Once the frontend uses the signed URLs, make the `geo_files` bucket private, and set a 50 MB size limit and the allowed MIME types on it (signed upload URLs don't enforce either).
+  - Uploads that get a signed URL but are never confirmed leave a file in storage. Add a cleanup to the daily cron that removes unconfirmed files older than a day.
 - [ ] **Phase 3, operations:** structured logs, error tracking, uptime checks on `/actuator/health`, and database backups and restore drills.
 - [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.

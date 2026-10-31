@@ -3,11 +3,14 @@ package com.tmdc.agsol.api;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import com.tmdc.agsol.exception.NotFoundException;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -21,6 +24,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,6 +124,67 @@ class BoundaryFileApiTests extends ApiTestSupport {
                         .header("Authorization", ada.bearer()))
                 .andExpect(status().isOk());
         verify(storageService).delete(secondKey.getValue());
+    }
+
+    @Test
+    void directUploadIsCheckedThenRecorded() throws Exception {
+        when(storageService.createSignedUploadUrl(anyString()))
+                .thenAnswer(call -> "https://storage.example/upload/" + call.getArgument(0) + "?token=t");
+
+        MvcResult prepared = mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/upload-url",
+                        farm, ada.id())
+                        .header("Authorization", ada.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("fileName", "big field.geojson"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String path = read(prepared).path("data").path("storagePath").asText();
+        assertThat(path).startsWith("farm-boundaries/" + farm + "/").endsWith(".geojson");
+        assertThat(read(prepared).path("data").path("url").asText()).contains(path);
+
+        // A path for another farm is refused
+        mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm", farm, ada.id())
+                        .header("Authorization", ada.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("storagePath", "farm-boundaries/" + UUID.randomUUID() + "/x.geojson",
+                                "fileName", "x.geojson"))))
+                .andExpect(status().isBadRequest());
+
+        // Nothing uploaded yet
+        when(storageService.download(path)).thenThrow(new NotFoundException("missing"));
+        mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm", farm, ada.id())
+                        .header("Authorization", ada.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("storagePath", path, "fileName", "big field.geojson"))))
+                .andExpect(status().isBadRequest());
+
+        // Uploaded content that isn't GeoJSON is rejected and removed
+        org.mockito.Mockito.reset(storageService);
+        when(storageService.download(path)).thenReturn("not json".getBytes());
+        mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm", farm, ada.id())
+                        .header("Authorization", ada.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("storagePath", path, "fileName", "big field.geojson"))))
+                .andExpect(status().isBadRequest());
+        verify(storageService).delete(path);
+
+        // A valid upload is recorded, and can be downloaded through a signed URL
+        when(storageService.download(path)).thenReturn(GEOJSON);
+        MvcResult confirmed = mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm",
+                        farm, ada.id())
+                        .header("Authorization", ada.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("storagePath", path, "fileName", "big field.geojson"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(read(confirmed).path("data").path("fileSize").asLong()).isEqualTo(GEOJSON.length);
+
+        when(storageService.createSignedDownloadUrl(eq(path), any())).thenReturn("https://storage.example/signed");
+        mvc.perform(get("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/{fileId}/download-url",
+                        farm, ada.id(), read(confirmed).path("data").path("id").asText())
+                        .header("Authorization", ada.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value("https://storage.example/signed"));
     }
 
     private static byte[] zipWith(String entryName) throws Exception {
