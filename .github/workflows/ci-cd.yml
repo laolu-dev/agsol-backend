@@ -2,6 +2,7 @@
 #   pull request -> test
 #   push to dev  -> test -> migrate dev DB  -> deploy Vercel project agsol-backend-dev
 #   push to main -> test -> migrate prod DB -> deploy Vercel project agsol-backend-prod
+#   pushes that only change docs (docs/**, *.md) skip the pipeline; pull requests always run
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   VERCEL_TOKEN, VERCEL_ORG_ID
@@ -15,6 +16,9 @@ on:
     branches: [dev, main]
   push:
     branches: [dev, main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
 
 permissions:
   contents: read
