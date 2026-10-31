@@ -19,7 +19,7 @@ feat/<name>  ──PR──▶  dev  ──PR──▶  main
 - Branch features off `dev` and open pull requests into `dev`.
 - Merging into `dev` deploys the dev environment.
 - Releasing means opening a PR from `dev` into `main`. Merging it deploys prod.
-- Protect `dev` and `main` (Settings → Branches → Branch protection rules): require a pull request and a passing `test` check, and block direct pushes.
+- Protect `dev` and `main` (Settings → Branches → Branch protection rules): require a pull request and a passing `test` check, and block direct pushes. Because docs-only PRs skip CI, the required `test` check never reports on them; merge those with the admin bypass.
 
 The repository lives at https://github.com/laolu-dev/agsol-backend. The old GitLab project (`laolu-dev/agsol-backend`) is archived and read-only.
 
@@ -55,6 +55,7 @@ The pipeline is defined in `.github/workflows/ci-cd.yml`:
 
 - **Migrations** run from CI with the Flyway CLI before each deploy, never at app startup. Deployed instances start and stop all the time, and migrating on every cold start would be slow and race between instances.
 - **Migrations run while the previous version is still serving traffic.** Every migration must stay compatible with the code that's already deployed. For example: add a nullable column, deploy the code, then tighten the column in a later release.
+- **Changes that aren't code or configuration don't run the pipeline.** Pull requests and pushes that only touch docs, Markdown, `LICENSE`, `.gitignore`/`.gitattributes`/`.editorconfig` or IDE files are skipped (`paths-ignore` in the workflow). Anything else, including `pom.xml`, properties files, `vercel.json`, the Dockerfile and the workflow itself, runs it.
 - **Vercel's Git integration is turned off** (`vercel.json` → `git.deploymentEnabled: false`). All deploys go through CI, so nothing reaches Vercel without passing tests.
 
 ### GitHub Actions secrets

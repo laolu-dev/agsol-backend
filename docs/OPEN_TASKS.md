@@ -12,7 +12,7 @@ Work that is planned but not done yet. Tick items off (or delete them) as they l
 - [ ] Confirm `EMAIL_FROM` in both Vercel projects. It's currently copied from an old `.env`. Use an address on a domain verified in SendGrid, e.g. `no-reply@agsoln.app`.
 - [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod` and `agsol-dev` → `agsol-backend-dev`.
 - [ ] Check the Vercel plan. Hobby is for non-commercial use only, so a production app needs Pro.
-- [ ] Protect `dev` and `main` on GitHub: require a PR and a passing `test` check, and block direct pushes.
+- [ ] Protect `dev` and `main` on GitHub: require a PR and a passing `test` check, and block direct pushes. Docs-only PRs skip CI, so they need the admin bypass to merge.
 - [ ] Shut down the old Railway deployment (`agsol-backend.up.railway.app`).
 - [ ] Rotate any JWT signing key that was ever committed. Keys in git history are public; the new Vercel keys are fine.
 - [ ] Resolve the old GitGuardian incidents, now that the Gmail app password has been revoked.
