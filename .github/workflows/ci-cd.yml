@@ -79,6 +79,21 @@ jobs:
           name: surefire-reports
           path: target/surefire-reports/
           if-no-files-found: ignore
+      - name: Summarise coverage
+        if: always()
+        run: |
+          [ -f target/site/jacoco/jacoco.csv ] || exit 0
+          awk -F, 'NR > 1 { lm += $8; lc += $9; bm += $6; bc += $7 }
+            END { printf "### Test coverage\n\nLines: %.1f%%\nBranches: %.1f%%\n",
+                  100 * lc / (lm + lc), 100 * bc / (bm + bc) }' \
+            target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
 
   deploy:
     if: github.event_name == 'push'

@@ -126,4 +126,4 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
   - Once the frontend uses the signed URLs, make the `geo_files` bucket private, and set a 50 MB size limit and the allowed MIME types on it (signed upload URLs don't enforce either).
   - Uploads that get a signed URL but are never confirmed leave a file in storage. Add a cleanup to the daily cron that removes unconfirmed files older than a day.
 - [ ] **Phase 3, operations:** structured logs, error tracking, uptime checks on `/actuator/health`, and database backups and restore drills.
-- [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.
+- [x] **Phase 4, tests** (`feat/phase4-tests`): JaCoCo coverage with a CI gate (85% lines, 65% branches; currently 89% / 70%), unit tests for JWT handling, Supabase Storage calls tested against a mock server, and tests for the cron cleanup, account endpoints and error responses.
