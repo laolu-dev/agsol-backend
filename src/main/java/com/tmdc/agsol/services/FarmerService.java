@@ -1,5 +1,6 @@
 package com.tmdc.agsol.services;
 
+import com.tmdc.agsol.config.LogMasking;
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.enums.AccountStatus;
@@ -46,7 +47,7 @@ public class FarmerService {
         validateEmailFormat(request.email());
 
         if (repository.existsByEmail(request.email())) {
-            log.warn("Signup attempt with existing email: {}", request.email());
+            log.warn("Signup attempt with existing email: {}", LogMasking.email(request.email()));
             throw new ResourceAlreadyExistsException("Email already exists");
         }
 
@@ -57,7 +58,7 @@ public class FarmerService {
                 .build();
 
         repository.save(user);
-        log.info("New user registered: {}", user.getEmail());
+        log.info("New user registered: {}", LogMasking.email(user.getEmail()));
 
         String token = verificationTokenService.generateToken(user);
         String confirmationUrl = generateConfirmationUrl(token);
@@ -89,7 +90,7 @@ public class FarmerService {
         Farmer user = verificationTokenService.getFarmerFromToken(token);
 
         if (user.isEmailVerified()) {
-            log.warn("Duplicate email verification attempt for: {}", user.getEmail());
+            log.warn("Duplicate email verification attempt for: {}", LogMasking.email(user.getEmail()));
             throw new ValidationException("Email already verified");
         }
 
@@ -103,7 +104,7 @@ public class FarmerService {
         user.setStatus(AccountStatus.ACTIVE);
 
         repository.save(user);
-        log.info("Email verified for user: {}", user.getEmail());
+        log.info("Email verified for user: {}", LogMasking.email(user.getEmail()));
     }
 
     /**
@@ -130,9 +131,9 @@ public class FarmerService {
         otpService.generateCode(email).ifPresentOrElse(
                 code -> {
                     eventPublisher.publishEvent(new LoginOtpRequested(email, user.getFirstName(), code));
-                    log.info("Login code sent to: {}", email);
+                    log.info("Login code sent to: {}", LogMasking.email(email));
                 },
-                () -> log.info("Login code for {} requested again within the cooldown; not sent", email)
+                () -> log.info("Login code for {} requested again within the cooldown; not sent", LogMasking.email(email))
         );
     }
 
@@ -152,7 +153,7 @@ public class FarmerService {
 
         repository.save(user);
 
-        log.info("User {} logged in at: {}", user.getEmail(), Instant.now());
+        log.info("User {} logged in at: {}", LogMasking.email(user.getEmail()), Instant.now());
 
         return new LoginResponse(
                 jwtToken,
@@ -193,7 +194,7 @@ public class FarmerService {
         }
         // Add other fields as needed
 
-        log.info("Profile updated for user: {}", user.getEmail());
+        log.info("Profile updated for user: {}", LogMasking.email(user.getEmail()));
         return helper.mapToFarmerDTO(repository.save(user));
     }
 
@@ -207,7 +208,7 @@ public class FarmerService {
         user.setAccountEnabled(false);
         repository.save(user);
 
-        log.info("Account deactivated: {}", user.getEmail());
+        log.info("Account deactivated: {}", LogMasking.email(user.getEmail()));
     }
 
     //  Delete Account
@@ -227,7 +228,7 @@ public class FarmerService {
         repository.delete(user);
         eventPublisher.publishEvent(new StoredFilesDeleted(storedFiles));
 
-        log.warn("Account deleted: {}", user.getEmail());
+        log.warn("Account deleted: {}", LogMasking.email(user.getEmail()));
     }
 
     private void validateEmailFormat(String email) {
@@ -241,7 +242,7 @@ public class FarmerService {
                 token -> eventPublisher.publishEvent(new VerificationEmailRequested(
                         user.getEmail(), user.getFirstName(), generateConfirmationUrl(token))),
                 () -> log.info("Verification email for {} requested again within the cooldown; not sent",
-                        user.getEmail())
+                        LogMasking.email(user.getEmail()))
         );
     }
 

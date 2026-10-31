@@ -1,5 +1,6 @@
 package com.tmdc.agsol.services;
 
+import com.tmdc.agsol.config.LogMasking;
 import com.sendgrid.Method;
 import com.sendgrid.Request;
 import com.sendgrid.Response;
@@ -64,10 +65,10 @@ public class EmailService {
 
             sendEmail(toEmail, "AgSoln - Verify Your Email", htmlBody);
 
-            log.info("Email confirmation sent successfully to: {}", toEmail);
+            log.info("Email confirmation sent successfully to: {}", LogMasking.email(toEmail));
 
         } catch (Exception ex) {
-            log.error("Failed to send email confirmation to: {}", toEmail, ex);
+            log.error("Failed to send email confirmation to: {}", LogMasking.email(toEmail), ex);
         }
     }
 
@@ -97,10 +98,10 @@ public class EmailService {
 
             sendEmail(toEmail, "AgSoln - Login OTP Code", htmlBody);
 
-            log.info("OTP email sent successfully to: {}", toEmail);
+            log.info("OTP email sent successfully to: {}", LogMasking.email(toEmail));
 
         } catch (Exception ex) {
-            log.error("Failed to send OTP email to: {}", toEmail, ex);
+            log.error("Failed to send OTP email to: {}", LogMasking.email(toEmail), ex);
         }
     }
 

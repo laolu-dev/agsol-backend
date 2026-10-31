@@ -125,5 +125,10 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
   - **Frontend:** upload with `POST …/boundaries/upload-url`, then `PUT` the file to the returned URL, then `POST …/boundaries/confirm`. Download with `GET …/boundaries/{fileId}/download-url`. Vercel rejects requests over 4.5 MB (confirmed on dev: `413 FUNCTION_PAYLOAD_TOO_LARGE`), so the existing multipart upload and byte download only work for small files.
   - Once the frontend uses the signed URLs, make the `geo_files` bucket private, and set a 50 MB size limit and the allowed MIME types on it (signed upload URLs don't enforce either).
   - Uploads that get a signed URL but are never confirmed leave a file in storage. Add a cleanup to the daily cron that removes unconfirmed files older than a day.
-- [ ] **Phase 3, operations:** structured logs, error tracking, uptime checks on `/actuator/health`, and database backups and restore drills.
+- [x] **Phase 3, operations (code)** (`feat/phase3-operations`): request IDs on every log line and response (`X-Request-Id`), JSON logs on deployed instances, email addresses masked in logs, and Dependabot.
+- [ ] **Phase 3, needs your decision or accounts:**
+  - **Turn on Dependabot alerts and security updates** under GitHub → Settings → Code security; the config file only schedules version updates.
+  - **Error tracking:** Sentry (free tier) would capture unhandled exceptions with the request ID. It needs a Sentry account and a `SENTRY_DSN` per environment.
+  - **Uptime checks:** an external monitor (e.g. Better Stack or UptimeRobot, both free) on `/actuator/health` for dev and prod. Each check also wakes an instance, so pick an interval with that in mind.
+  - **Backups:** Supabase's free plan has no point-in-time recovery or downloadable daily backups. Options: Supabase Pro, or a scheduled `pg_dump` to private, encrypted storage. A dump holds users' personal data, so where it lives is your call.
 - [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.
