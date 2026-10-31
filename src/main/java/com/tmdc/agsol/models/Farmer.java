@@ -52,6 +52,9 @@ public class Farmer {
 
     private Instant emailVerifiedAt;
 
+    /** Tokens issued before this moment are rejected. Set on logout. */
+    private Instant tokensValidAfter;
+
     @Builder.Default
     @OneToMany(mappedBy = "farmer", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Farm> farms = new ArrayList<>();

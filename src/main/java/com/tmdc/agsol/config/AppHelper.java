@@ -6,12 +6,15 @@ import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
-import lombok.NoArgsConstructor;
-import org.springframework.context.annotation.Configuration;
+import com.tmdc.agsol.services.CloudStorageService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
-@Configuration
-@NoArgsConstructor
+@Component
+@RequiredArgsConstructor
 public class AppHelper {
+    private final CloudStorageService storageService;
+
     public FarmBoundaryFileDTO mapToFarmBoundaryDTO(FarmBoundaryFile file) {
         return new FarmBoundaryFileDTO(
                 file.getId(),
@@ -19,7 +22,8 @@ public class AppHelper {
                 file.getFileSize(),
                 file.getFileName(),
                 file.getFileType(),
-                file.getFilePath(),
+                // The row holds the storage key; clients have always been given the public URL
+                storageService.getPublicUrl(file.getFilePath()),
                 file.getContentType(),
                 file.getOriginalFileName(),
                 file.getUploadedAt()

@@ -1,67 +1,64 @@
 package com.tmdc.agsol.services;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmBoundaryFileDTO;
+import com.tmdc.agsol.events.StoredFilesDeleted;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
-import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.FarmBoundaryFile;
-import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.repositories.FarmBoundaryRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
-import com.tmdc.agsol.repositories.FarmerRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FarmBoundaryFileService {
     private static final long MAX_FILE_SIZE = 50 * 1024 * 1024;
-    private static final Map<String, Set<String>> ALLOWED_FILE_TYPES = Map.of(
-            "json", Set.of(
-                    "application/geo+json",
-                    "application/json"
-            ),
-            "kml", Set.of(
-                    "application/vnd.google-earth.kml+xml"
-            ),
-            "zip", Set.of(
-                    "application/zip",
-                    "application/x-zip-compressed"
-            ),
-            // shapefiles should only be accepted as ZIP
-            "shp", Set.of(
-                    "application/zip",
-                    "application/x-zip-compressed"
-            )
+    private static final int MAX_STORED_NAME_LENGTH = 100;
+
+    /** Accepted extensions and the content type each is stored and served with. */
+    private static final Map<String, String> CONTENT_TYPES = Map.of(
+            "geojson", "application/geo+json",
+            "json", "application/geo+json",
+            "kml", "application/vnd.google-earth.kml+xml",
+            // shapefiles are only accepted zipped, since a .shp needs its .shx and .dbf
+            "zip", "application/zip"
     );
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final FarmBoundaryRepository repository;
     private final FarmRepository farmRepository;
-    private final FarmerRepository userRepository;
     private final CloudStorageService storageService;
+    private final ApplicationEventPublisher eventPublisher;
     private final AppHelper helper;
+
+    public record DownloadedFile(byte[] content, String fileName, String contentType) {
+    }
 
     @Transactional
     public FarmBoundaryFileDTO uploadFile(UUID farmId, MultipartFile file, UUID farmerId) throws IOException {
-        // Validate file
-        validateFile(file);
-
-        // Get and authorize farm access
-        Farm farm = getFarmOrThrow(farmId);
-        Farmer user = getUserOrThrow(farmerId);
-        validateFarmAccess(farm, user, "upload boundaries");
+        Farm farm = getOwnedFarm(farmId, farmerId);
 
         // Check if farm already has a boundary
         if (repository.existsByFarmId(farmId)) {
@@ -70,176 +67,69 @@ public class FarmBoundaryFileService {
             );
         }
 
+        String extension = validateFile(file);
+        byte[] content = file.getBytes();
+        validateContent(extension, content);
+
         String originalFilename = file.getOriginalFilename();
-        String fileType = detectFileType(originalFilename);
+        String contentType = CONTENT_TYPES.get(extension);
         String storagePath = generateStoragePath(farmId, originalFilename);
 
+        storageService.upload(content, storagePath, contentType);
+        log.info("Uploaded boundary file for farm {} to {}", farmId, storagePath);
+
         try {
-            // Upload to Supabase Storage using Byte Array
-            String publicUrl = storageService.upload(
-                    file.getBytes(),
-                    storagePath,
-                    file.getContentType()
-            );
-
-            log.info("Successfully uploaded {} to Supabase with path: {}",
-                    originalFilename, storagePath);
-
-            // Save metadata
-            FarmBoundaryFile farmBoundaryFile = FarmBoundaryFile.builder()
+            FarmBoundaryFile saved = repository.saveAndFlush(FarmBoundaryFile.builder()
                     .fileName(extractFileName(originalFilename))
                     .originalFileName(originalFilename)
-                    .fileType(fileType)
+                    .fileType(extension.equals("zip") ? "shp" : extension.equals("kml") ? "kml" : "geojson")
                     .fileSize(file.getSize())
                     .filePath(storagePath)
-                    .contentType(file.getContentType())
-                    .filePath(publicUrl)
+                    .contentType(contentType)
                     .farm(farm)
-                    .build();
-
-            FarmBoundaryFile saved = repository.save(farmBoundaryFile);
-            log.info(
-                    "Farm boundary created for farm: {} by user: {}",
-                    farmId,
-                    user.getEmail()
-            );
+                    .build());
 
             return helper.mapToFarmBoundaryDTO(saved);
-
-        } catch (Exception e) {
-            log.error("Failed to upload boundary file for farm: {}", farmId, e);
-            // Attempt to clean up storage if metadata save fails
+        } catch (RuntimeException e) {
+            // The row didn't save, so don't leave the uploaded file behind
             try {
                 storageService.delete(storagePath);
-            } catch (Exception cleanupEx) {
-                log.error("Failed to cleanup storage after upload failure", cleanupEx);
+            } catch (RuntimeException cleanupEx) {
+                log.error("Failed to clean up {} after a failed save", storagePath, cleanupEx);
             }
-            throw new RuntimeException("Failed to upload boundary file: " + e.getMessage(), e);
+            throw e;
         }
     }
-
-    public byte[] downloadFile(UUID farmId, UUID fileId, UUID farmerId) {
-        FarmBoundaryFile boundary = getFarmBoundaryFileOrThrow(fileId);
-
-        // Verify the file belongs to the specified farm
-        if (!boundary.getFarm().getId().equals(farmId)) {
-            throw new ValidationException("Boundary file does not belong to the specified farm");
-        }
-
-        Farm farm = boundary.getFarm();
-        Farmer currentUser = getUserOrThrow(farmerId);
-
-        // Authorization: Farm owner, or admin/moderator can download
-        validateFarmAccess(farm, currentUser, "download boundaries");
-
-        try {
-            byte[] fileData = storageService.download(boundary.getFilePath());
-
-            log.info("File '{}' downloaded by user: {}",
-                    boundary.getOriginalFileName(), currentUser.getEmail());
-
-            return fileData;
-
-        } catch (Exception e) {
-            log.error("Failed to download file: {}", boundary.getFilePath(), e);
-            throw new RuntimeException("Failed to download boundary file: " + e.getMessage(), e);
-        }
-    }
-
-//    public String getDownloadUrl(UUID farmId, UUID fileId, UUID farmerId) {
-//        FarmBoundaryFile boundary = repository.findById(fileId)
-//                .orElseThrow(() -> new NotFoundException("Boundary file not found"));
-//
-//        if (!boundary.getFarm().getId().equals(farmId)) {
-//            throw new ValidationException("Boundary file does not belong to the specified farm");
-//        }
-//
-//        Farm farm = boundary.getFarm();
-//        Farmer currentUser = getUserOrThrow(farmerId);
-//        validateFarmAccess(farm, currentUser, "download boundaries");
-//
-//        try {
-//            // Generate signed URL valid for 1 hour
-//            String signedUrl = storageService.generateSignedUrl(
-//                    boundary.getFilePath(),
-//                    3600 // 1 hour in seconds
-//            );
-//
-//            log.info("Generated download URL for file: {} for user: {}",
-//                    boundary.getOriginalFileName(), currentUser.getEmail());
-//
-//            return signedUrl;
-//
-//        } catch (Exception e) {
-//            log.error("Failed to generate download URL for file: {}", boundary.getFilePath(), e);
-//            throw new RuntimeException("Failed to generate download URL: " + e.getMessage(), e);
-//        }
-//    }
 
     @Transactional(readOnly = true)
-    public FarmBoundaryFileDTO getFileById(UUID fileId, UUID farmerId) {
-        FarmBoundaryFile boundary = repository.findById(fileId)
-                .orElseThrow(() -> new NotFoundException("Boundary file not found"));
+    public DownloadedFile downloadFile(UUID farmId, UUID fileId, UUID farmerId) {
+        FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
+        byte[] content = storageService.download(boundary.getFilePath());
 
-        getUserOrThrow(farmerId);
-
-        // Anyone can view, but validate the farm still exists
-        if (boundary.getFarm() == null) {
-            throw new NotFoundException("Associated farm no longer exists");
-        }
-
-        return helper.mapToFarmBoundaryDTO(boundary);
+        return new DownloadedFile(content, boundary.getOriginalFileName(), boundary.getContentType());
     }
 
+    // Delete the row, then the stored file once the delete has committed
     @Transactional
     public void deleteFile(UUID farmId, UUID fileId, UUID farmerId) {
-        FarmBoundaryFile boundary = repository.findById(fileId)
-                .orElseThrow(() -> new NotFoundException("Boundary file not found"));
+        FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
 
-        // Verify the file belongs to the specified farm
-        if (!boundary.getFarm().getId().equals(farmId)) {
-            throw new ValidationException("Boundary file does not belong to the specified farm");
-        }
+        boundary.getFarm().getFiles().remove(boundary);
+        repository.delete(boundary);
+        eventPublisher.publishEvent(new StoredFilesDeleted(List.of(boundary.getFilePath())));
 
-        Farm farm = boundary.getFarm();
-        Farmer currentUser = getUserOrThrow(farmerId);
-
-        // Authorization: Only farm owner can delete
-        if (!farm.getFarmer().getId().equals(farmerId)) {
-            throw new UnauthorizedException(
-                    "You don't have permission to delete boundaries for this farm"
-            );
-        }
-
-        try {
-            // Delete from Supabase Storage first
-            storageService.delete(boundary.getFilePath());
-            log.info("Deleted file from storage: {}", boundary.getFilePath());
-
-            // Then delete metadata from database
-            repository.delete(boundary);
-            log.info("Farm boundary deleted for farm: {} by user: {}",
-                    farmId, currentUser.getEmail());
-
-        } catch (Exception e) {
-            log.error("Failed to delete boundary file: {}", boundary.getFilePath(), e);
-            throw new RuntimeException("Failed to delete boundary file: " + e.getMessage(), e);
-        }
+        log.info("Boundary file {} deleted from farm {}", fileId, farmId);
     }
 
-    private void validateFile(MultipartFile file) {
+    /** Returns the file's extension once the file passes the basic checks. */
+    private String validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new ValidationException("File cannot be empty");
         }
 
-        // File size check
         if (file.getSize() > MAX_FILE_SIZE) {
-            throw new ValidationException(
-                    String.format(
-                            "File size exceeds maximum allowed size of %d MB",
-                            MAX_FILE_SIZE / (1024 * 1024)
-                    )
-            );
+            throw new ValidationException(String.format(
+                    "File size exceeds maximum allowed size of %d MB", MAX_FILE_SIZE / (1024 * 1024)));
         }
 
         String filename = file.getOriginalFilename();
@@ -247,83 +137,84 @@ public class FarmBoundaryFileService {
             throw new ValidationException("Invalid file name");
         }
 
-        String extension = getFileExtension(filename);
-        String contentType = file.getContentType();
+        String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if (extension.equals("shp")) {
+            throw new ValidationException("Upload shapefiles as a .zip containing the .shp, .shx and .dbf files");
+        }
+        if (!CONTENT_TYPES.containsKey(extension)) {
+            throw new ValidationException("Unsupported file type. Upload a GeoJSON, KML or zipped shapefile.");
+        }
 
-        if (!isValidFileType(extension, contentType)) {
-            throw new ValidationException(
-                    String.format(
-                            "Invalid file type. Extension '%s' does not match content type '%s'",
-                            extension,
-                            contentType
-                    )
-            );
+        // The browser's content type is unreliable (often empty or application/octet-stream
+        // for these formats), so the content itself is checked instead
+        return extension;
+    }
+
+    private void validateContent(String extension, byte[] content) {
+        boolean valid = switch (extension) {
+            case "geojson", "json" -> isGeoJson(content);
+            case "kml" -> isKml(content);
+            case "zip" -> isZippedShapefile(content);
+            default -> false;
+        };
+
+        if (!valid) {
+            throw new ValidationException("The file's contents don't match its ." + extension + " extension");
         }
     }
 
-    private boolean isValidFileType(String extension, String contentType) {
-        if (contentType == null) {
+    private static boolean isGeoJson(byte[] content) {
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(content);
+            return root != null && root.isObject() && root.path("type").isTextual();
+        } catch (IOException e) {
             return false;
         }
-
-        Set<String> allowedMimeTypes = ALLOWED_FILE_TYPES.get(extension);
-        return allowedMimeTypes != null && allowedMimeTypes.contains(contentType);
     }
 
-    private String getFileExtension(String filename) {
-        return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
+    private static boolean isKml(byte[] content) {
+        String start = new String(content, 0, Math.min(content.length, 2048), StandardCharsets.UTF_8);
+        return start.toLowerCase(Locale.ROOT).contains("<kml");
     }
 
-    private void validateFarmAccess(Farm farm, Farmer user, String action) {
-        // Farm owner can always access
-        if (farm.getFarmer().getId().equals(user.getId())) {
-            return;
+    private static boolean isZippedShapefile(byte[] content) {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.getName().toLowerCase(Locale.ROOT).endsWith(".shp")) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException e) {
+            return false;
         }
-
-        throw new UnauthorizedException(
-                "You don't have permission to " + action + " for this farm"
-        );
-    }
-
-    private String detectFileType(String filename) {
-        if (filename == null) return "unknown";
-        String lowerFilename = filename.toLowerCase();
-
-        if (lowerFilename.endsWith(".geojson")) return "geojson";
-        if (lowerFilename.endsWith(".kml")) return "kml";
-        if (lowerFilename.endsWith(".zip")) return "shp";
-        if (lowerFilename.endsWith(".shp")) return "shp";
-
-        return "unknown";
     }
 
     private String extractFileName(String filename) {
-        if (filename == null) return "unknown";
         int dotIndex = filename.lastIndexOf('.');
         return dotIndex > 0 ? filename.substring(0, dotIndex) : filename;
     }
 
+    // Only safe characters reach the storage path, whatever the client sent
     private String generateStoragePath(UUID farmId, String originalFilename) {
-        return String.format("farm-boundaries/%s/%s_%s",
-                farmId,
-                UUID.randomUUID(),
-                originalFilename
-        );
+        String safeName = originalFilename.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (safeName.length() > MAX_STORED_NAME_LENGTH) {
+            safeName = safeName.substring(safeName.length() - MAX_STORED_NAME_LENGTH);
+        }
+
+        return String.format("farm-boundaries/%s/%s_%s", farmId, UUID.randomUUID(), safeName);
     }
 
-    private FarmBoundaryFile getFarmBoundaryFileOrThrow(UUID farmBoundaryId) {
-        return repository.findById(farmBoundaryId)
+    // Anything that isn't the caller's is reported as missing, so IDs can't be probed
+    private Farm getOwnedFarm(UUID farmId, UUID farmerId) {
+        return farmRepository.findByIdAndFarmerId(farmId, farmerId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
     }
 
-
-    private Farm getFarmOrThrow(UUID farmId) {
-        return farmRepository.findById(farmId)
-                .orElseThrow(() -> new NotFoundException("Farm not found"));
-    }
-
-    private Farmer getUserOrThrow(UUID userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("User not found"));
+    private FarmBoundaryFile getOwnedFile(UUID farmId, UUID fileId, UUID farmerId) {
+        getOwnedFarm(farmId, farmerId);
+        return repository.findByIdAndFarmId(fileId, farmId)
+                .orElseThrow(() -> new NotFoundException("Boundary file not found"));
     }
 }

@@ -2,193 +2,95 @@ package com.tmdc.agsol.config;
 
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.enums.ApiStatus;
-import com.tmdc.agsol.exception.*;
+import com.tmdc.agsol.exception.ApiException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.io.IOException;
+import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<ApiResponse<Object>> handleRuntimeException(RuntimeException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(response);
+    // Every application exception carries its own status
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiResponse<Object>> handleApiException(ApiException ex) {
+        if (ex.getHttpStatus().is5xxServerError()) {
+            log.error("Request failed", ex);
+            return error(ex.getHttpStatus(), "Something went wrong. Please try again.");
+        }
+        return error(ex.getHttpStatus(), ex.getMessage());
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiResponse<Object>> handleAccessDeniedException(AccessDeniedException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Object>> handleInvalidBody(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .distinct()
+                .collect(Collectors.joining("; "));
+        return error(HttpStatus.BAD_REQUEST, message.isEmpty() ? "Invalid request" : message);
     }
 
-    @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<ApiResponse<Object>> handleForbiddenException(ForbiddenException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Object>> handleUnreadableBody(HttpMessageNotReadableException ex) {
+        return error(HttpStatus.BAD_REQUEST, "Malformed request body");
     }
 
-    @ExceptionHandler(InternalServerException.class)
-    public ResponseEntity<ApiResponse<Object>> handleInternalServerException(InternalServerException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler({
+            MissingServletRequestParameterException.class,
+            MissingServletRequestPartException.class,
+            MethodArgumentTypeMismatchException.class
+    })
+    public ResponseEntity<ApiResponse<Object>> handleBadParameter(Exception ex) {
+        return error(HttpStatus.BAD_REQUEST, "Missing or invalid request parameter");
     }
 
-    @ExceptionHandler(JwtAuthenticationException.class)
-    public ResponseEntity<ApiResponse<Object>> handleJwtAuthenticationException(JwtAuthenticationException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Object>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "File is too large");
     }
 
-    @ExceptionHandler(NotFoundException.class)
-    public ResponseEntity<ApiResponse<Object>> handleNotFoundException(NotFoundException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Object>> handleNoRoute(NoResourceFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, "Not found");
     }
 
-    @ExceptionHandler(ResourceAlreadyExistsException.class)
-    public ResponseEntity<ApiResponse<Object>> handleResourceAlreadyExistsException(
-            ResourceAlreadyExistsException ex
-    ) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleWrongMethod(HttpRequestMethodNotSupportedException ex) {
+        return error(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed");
     }
 
-    @ExceptionHandler(CloudStorageException.class)
-    public ResponseEntity<ApiResponse<Object>> handleStorageException(CloudStorageException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleWrongMediaType(HttpMediaTypeNotSupportedException ex) {
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported content type");
     }
 
-    @ExceptionHandler(TokenAlreadyUsedException.class)
-    public ResponseEntity<ApiResponse<Object>> handleTokenAlreadyUsedException(
-            TokenAlreadyUsedException ex
-    ) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
-    }
-
-    @ExceptionHandler(TokenExpiredException.class)
-    public ResponseEntity<ApiResponse<Object>> handleTokenExpiredException(
-            TokenExpiredException ex
-    ) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
-    }
-
-
-    @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<ApiResponse<Object>> handleUnauthorizedException(UnauthorizedException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
-    }
-
-
-    @ExceptionHandler(ValidationException.class)
-    public ResponseEntity<ApiResponse<Object>> handleValidationException(
-            ValidationException ex
-    ) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(ex.getHttpStatus())
-                .body(response);
-    }
-
-
-    @ExceptionHandler(IOException.class)
-    public ResponseEntity<ApiResponse<Object>> handleIOException(IOException ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
-                .status(ApiStatus.ERROR)
-                .message(ex.getMessage())
-                .build();
-
-        return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(response);
-    }
-
-
+    // Anything unexpected is a bug: log it, and don't leak its details to the client
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Object>> handleGenericException(Exception ex) {
-        final ApiResponse<Object> response = ApiResponse.builder()
+    public ResponseEntity<ApiResponse<Object>> handleUnexpected(Exception ex) {
+        log.error("Unhandled exception", ex);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
+    }
+
+    private static ResponseEntity<ApiResponse<Object>> error(HttpStatus status, String message) {
+        ApiResponse<Object> response = ApiResponse.builder()
                 .status(ApiStatus.ERROR)
-                .message("An error occurred: " + ex.getMessage())
+                .message(message)
                 .build();
 
-        return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(response);
+        return ResponseEntity.status(status).body(response);
     }
 }

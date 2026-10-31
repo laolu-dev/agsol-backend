@@ -49,6 +49,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     };
 
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final JwtService jwtService;
     private final FarmerRepository farmerRepository;
@@ -87,6 +88,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 throw new JwtAuthenticationException("Account inactive");
             }
 
+            if (user.getTokensValidAfter() != null
+                    && jwtService.extractIssuedAt(token).isBefore(user.getTokensValidAfter())) {
+                throw new JwtAuthenticationException("Session has ended. Please log in again.");
+            }
+
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             new AuthenticatedFarmer(userId, email, user.getStatus()),
@@ -103,7 +109,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         } catch (JwtAuthenticationException ex) {
             log.warn("JWT authentication failed: {}", ex.getMessage());
-            sendUnauthorizedResponse(request, response, ex.getMessage());
+            writeError(request, response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized", ex.getMessage());
         }
     }
 
@@ -136,21 +142,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return false;
     }
 
-    private void sendUnauthorizedResponse(
+    /** JSON error body shared with the authentication entry point and access-denied handler. */
+    static void writeError(
             HttpServletRequest request,
             HttpServletResponse response,
+            int status,
+            String error,
             String message
     ) throws IOException {
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
 
         Map<String, Object> errorResponse = new HashMap<>();
-        errorResponse.put("error", "Unauthorized");
+        errorResponse.put("error", error);
         errorResponse.put("message", message);
         errorResponse.put("timestamp", Instant.now().toString());
         errorResponse.put("path", request.getRequestURI());
 
-        ObjectMapper mapper = new ObjectMapper();
-        response.getWriter().write(mapper.writeValueAsString(errorResponse));
+        response.getWriter().write(OBJECT_MAPPER.writeValueAsString(errorResponse));
     }
 }
