@@ -1,0 +1,123 @@
+# Open tasks
+
+Work that is planned but not done yet. Tick items off (or delete them) as they land.
+
+## 1. Deployment follow-ups
+
+- [ ] Merge PR #2 (`fix/vercel-container-runtime`) into `dev`. Then smoke-test `https://agsol-backend-dev.vercel.app`:
+  - `/actuator/health` returns UP
+  - `/internal/cron/cleanup` returns 401 without the secret
+  - a request with a stale cookie or a bad JWT returns a JSON 401, not a 500
+- [ ] Set the missing environment variables on the Vercel project `agsol-backend-prod`: `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`, and `SENDGRID_API_KEY` if it isn't set yet.
+- [ ] Confirm `EMAIL_FROM` in both Vercel projects. It's currently copied from an old `.env`. Use an address on a domain verified in SendGrid, e.g. `no-reply@agsoln.app`.
+- [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod` and `agsol-dev` → `agsol-backend-dev`.
+- [ ] Check the Vercel plan. Hobby is for non-commercial use only, so a production app needs Pro.
+- [ ] Protect `dev` and `main` on GitHub: require a PR and a passing `test` check, and block direct pushes.
+- [ ] Shut down the old Railway deployment (`agsol-backend.up.railway.app`).
+- [ ] Rotate any JWT signing key that was ever committed. Keys in git history are public; the new Vercel keys are fine.
+- [ ] Resolve the old GitGuardian incidents, now that the Gmail app password has been revoked.
+
+## 2. Supabase advisor findings
+
+Only the backend talks to Supabase, as `postgres`, which bypasses RLS. No client uses the Data API.
+
+- [ ] In both projects' dashboards (Integrations → Data API), turn off **Automatically expose new tables** (Settings tab), then turn off **Enable Data API** (Overview tab).
+- [ ] Add `V5__restrict_data_api_access.sql`:
+  - enable RLS with no policies on all six tables
+  - revoke table, sequence and function grants from `anon`, `authenticated` and `service_role`, along with their default privileges for `postgres`
+  - skip any of those roles that don't exist, so the migration also runs on the local and CI databases
+- [ ] Add `V6__index_foreign_keys.sql`, indexing `farm(farmer_id)`, `farm_boundary_file(farm_id)` and `verification_tokens(farmer_id)`.
+  - Optional: a unique index on `verification_tokens(token)`.
+- [ ] Rerun the advisors on both projects. Afterwards, `has_table_privilege('anon', ...)` should return false for every table.
+- [ ] Keep `flyway_schema_history_s_idx`.
+  - Flyway owns it, and the "unused" warning only reflects statistics reset when the project was restored.
+  - Recheck `pg_stat_user_indexes.idx_scan` after 2–4 weeks of deploys before considering a drop.
+
+## 3. Google sign-in (Spring Security, no Supabase Auth)
+
+The frontend is a **Flutter web app**, and it should be installable on Android and iOS as a PWA. A native mobile app may follow later.
+
+### Flow
+
+1. The web app shows the Google sign-in button and receives a Google **ID token**.
+2. It sends the token to `POST /api/v1/auth/login/google`.
+3. The backend checks the token's signature against Google's public keys, then checks its issuer, audience, expiry and `email_verified`.
+4. It finds, links or creates the farmer, then issues the existing app JWT, exactly as `/login/otp/verify` does.
+
+This doesn't use redirect-based `oauth2Login`, server sessions or a client secret.
+
+### Google Cloud Console
+
+- [ ] Create or choose a Google Cloud project. Fill in the consent screen branding: name, support email, logo, privacy policy and terms URLs.
+- [ ] Request only `openid`, `email` and `profile`. These need no Google verification review.
+- [ ] Publish the app (Audience → Publish). Until then, only test users can sign in.
+- [ ] Create a **Web application** OAuth client. Its client ID is the token audience.
+  - Authorized JavaScript origins: the dev and prod frontend origins, plus `http://localhost:<port>` for local work. Run Flutter on a fixed port: `flutter run -d chrome --web-port <port>`.
+  - No redirect URIs are needed.
+  - Either one client with all origins, or one client per environment.
+
+### Backend
+
+- [ ] Add `spring-boot-starter-oauth2-resource-server` and a Google `JwtDecoder`:
+  - JWKS: `https://www.googleapis.com/oauth2/v3/certs`
+  - issuer: `accounts.google.com` or `https://accounts.google.com` (Google uses both)
+  - audience: one of `GOOGLE_CLIENT_IDS`
+  - `email_verified` must be true
+- [ ] Add migration V7: a nullable `farmer.google_sub` column, with a unique index. Identify Google accounts by `sub`, not email, since email addresses can change.
+- [ ] Login logic:
+  - known `sub`: log the farmer in
+  - unknown `sub` with a matching email: link the account, and activate the farmer if they were pending verification
+  - no match: create a farmer from `given_name`, `family_name` and `picture`, already verified, with a fallback when `family_name` is missing
+  - deleted or disabled farmers are rejected
+- [ ] Add the endpoint to `PUBLIC_PATHS`, rate-limit it, and return the same response as `/login/otp/verify`.
+- [ ] Add `GOOGLE_CLIENT_IDS` (comma-separated, not secret) to `.env.example`, the README and both Vercel projects.
+- [ ] Tests: the token checks (wrong audience, expired token, unverified email) and the three account outcomes. Sign the test tokens with a locally generated key.
+
+### Flutter web
+
+- [ ] Use `google_sign_in` (v7+). On web, `authenticate()` isn't supported; instead:
+  - render Google's button with `renderButton()` from `google_sign_in_web`
+  - read the ID token from `GoogleSignIn.instance.authenticationEvents`
+  - set the Web client ID through `initialize(clientId: ...)` or the `google-signin-client_id` meta tag in `web/index.html`
+- [ ] Send the ID token to `/api/v1/auth/login/google`, then handle the response like the code login.
+
+### Same-site domains (needed before the PWA works on iOS)
+
+The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only works while the browser accepts third-party cookies. Safari, and therefore every iOS browser and every installed iOS PWA, blocks third-party cookies. The `*.vercel.app` domains are on the public suffix list, so a frontend and backend on two different `vercel.app` subdomains count as **different sites**. Login would then break on iOS.
+
+- [ ] Put the frontend and API on the same registrable domain, e.g. `app.agsoln.app` and `api.agsoln.app`, as custom domains in Vercel.
+- [ ] Then switch the cookie to `SameSite=Lax`, scoped to the API host. It stays `Secure` and `HttpOnly`.
+- [ ] Update `CORS_ALLOWED_ORIGINS`, `FRONTEND_BASE_URL` and the Google client's JavaScript origins to the new domains.
+- [ ] Alternative if same-site domains aren't possible: store the token in the app and send it as `Authorization: Bearer`. The backend already accepts that header. This is weaker against XSS than an `HttpOnly` cookie.
+
+### Installable PWA (Android and iOS)
+
+- [ ] Fill in `web/manifest.json`:
+  - `name`, `short_name`, `start_url`, `scope`, `display: "standalone"`, `theme_color`, `background_color`
+  - icons at 192px and 512px, plus maskable versions
+- [ ] Add the iOS tags to `web/index.html`: `apple-touch-icon`, plus the `apple-mobile-web-app-capable`, `apple-mobile-web-app-title` and `apple-mobile-web-app-status-bar-style` meta tags.
+- [ ] Serve the app over HTTPS from its final domain. Changing the domain later means users have to reinstall.
+- [ ] Android: Chrome shows an install prompt or menu item once the manifest is valid. Optionally add an in-app "Install" button using the `beforeinstallprompt` event.
+- [ ] iOS: there's no install prompt. Users choose Share → Add to Home Screen, so add a short in-app hint for iOS users.
+- [ ] Test sign-in **inside the installed app** on a real iPhone and Android phone. Google's sign-in popup, and storage, behave differently in standalone mode. An installed iOS PWA doesn't share cookies or storage with Safari, so users sign in again after installing.
+
+### Later: native mobile app
+
+- [ ] Create Android OAuth clients (package name plus SHA-1 of the debug, upload and Play App Signing keys) and iOS clients (bundle ID).
+- [ ] Pass the **Web** client ID as `serverClientId` in the app, so tokens keep the same audience. Otherwise, add the mobile client IDs to `GOOGLE_CLIENT_IDS`.
+- [ ] Mobile apps send `Authorization: Bearer` instead of relying on cookies.
+
+## 4. Hardening plan (from the initial review)
+
+- [ ] **Phase 0, security:**
+  - Fix ownership checks (IDOR) on `/profile/{id}`, `/farms/farmer/{id}`, `/farms/{id}/farmer/{farmerId}` and the boundary endpoints. Derive the farmer from the JWT, not the URL.
+  - Limit OTP attempts and resends, and rate-limit login.
+  - Review JWT expiry and logout.
+  - Make the `geo_files` bucket private and serve files through signed URLs.
+- [ ] **Phase 1, correctness:**
+  - Fix the logout path, currently `/api/v1/auth/auth/logout`.
+  - Fix validation and error responses.
+  - Make verification tokens unique and non-null.
+- [ ] **Phase 2, performance:** the indexes in section 2, and lazy loading or N+1 queries on farms and files.
+- [ ] **Phase 3, operations:** structured logs, error tracking, uptime checks on `/actuator/health`, and database backups and restore drills.
+- [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.
