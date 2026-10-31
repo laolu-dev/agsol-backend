@@ -94,7 +94,8 @@ public class SecurityConfiguration {
 
         // ⚠️ IMPORTANT: expose Set-Cookie if needed
         configuration.setExposedHeaders(List.of(
-                "Set-Cookie"
+                "Set-Cookie",
+                RequestIdFilter.HEADER
         ));
 
         // ✅ REQUIRED for cookies
