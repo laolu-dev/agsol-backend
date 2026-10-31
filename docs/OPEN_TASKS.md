@@ -4,10 +4,6 @@ Work that is planned but not done yet. Tick items off (or delete them) as they l
 
 ## 1. Deployment follow-ups
 
-- [ ] Merge PR #2 (`fix/vercel-container-runtime`) into `dev`. Then smoke-test `https://agsol-backend-dev.vercel.app`:
-  - `/actuator/health` returns UP
-  - `/internal/cron/cleanup` returns 401 without the secret
-  - a request with a stale cookie or a bad JWT returns a JSON 401, not a 500
 - [ ] Set the missing environment variables on the Vercel project `agsol-backend-prod`: `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`, and `SENDGRID_API_KEY` if it isn't set yet.
 - [ ] Confirm `EMAIL_FROM` in both Vercel projects. It's currently copied from an old `.env`. Use an address on a domain verified in SendGrid, e.g. `no-reply@agsoln.app`.
 - [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod` and `agsol-dev` → `agsol-backend-dev`.
@@ -116,6 +112,7 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
   - Make the `geo_files` bucket private and serve files through signed URLs.
 - [ ] **Phase 1, correctness:**
   - Fix the logout path, currently `/api/v1/auth/auth/logout`.
+  - Return 401, not 403, when a protected endpoint is called with no token (add an `AuthenticationEntryPoint`).
   - Fix validation and error responses.
   - Make verification tokens unique and non-null.
 - [ ] **Phase 2, performance:** the indexes in section 2, and lazy loading or N+1 queries on farms and files.

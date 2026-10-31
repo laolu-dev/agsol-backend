@@ -119,9 +119,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ github.ref_name == 'main' && secrets.VERCEL_PROJECT_ID_PROD || secrets.VERCEL_PROJECT_ID_DEV }}
         run: |
           npm install --global --no-fund --no-audit "vercel@${VERCEL_CLI_VERSION}"
-          # In non-interactive mode the CLI prints a JSON result on stdout
-          result=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
-          state=$(jq -r '.deployment.readyState' <<< "$result")
-          url=$(jq -r '.deployment.url' <<< "$result")
-          echo "Deployed $url ($state)" >> "$GITHUB_STEP_SUMMARY"
-          [ "$state" = "READY" ]
+          # The CLI waits until the deployment is ready, exits non-zero if the build
+          # or deployment fails, and prints the deployment URL on stdout
+          url=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
