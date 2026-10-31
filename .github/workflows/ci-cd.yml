@@ -2,6 +2,8 @@
 #   pull request -> test
 #   push to dev  -> test -> migrate dev DB  -> deploy Vercel project agsol-backend-dev
 #   push to main -> test -> migrate prod DB -> deploy Vercel project agsol-backend-prod
+#   pull requests and pushes that change only non-code files (docs, Markdown, editor and
+#   git metadata) skip the pipeline. Configuration changes always run it.
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   VERCEL_TOKEN, VERCEL_ORG_ID
@@ -13,8 +15,26 @@ name: CI/CD
 on:
   pull_request:
     branches: [dev, main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "LICENSE*"
+      - ".gitignore"
+      - ".gitattributes"
+      - ".editorconfig"
+      - ".idea/**"
+      - "**.iml"
   push:
     branches: [dev, main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "LICENSE*"
+      - ".gitignore"
+      - ".gitattributes"
+      - ".editorconfig"
+      - ".idea/**"
+      - "**.iml"
 
 permissions:
   contents: read
@@ -99,9 +119,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ github.ref_name == 'main' && secrets.VERCEL_PROJECT_ID_PROD || secrets.VERCEL_PROJECT_ID_DEV }}
         run: |
           npm install --global --no-fund --no-audit "vercel@${VERCEL_CLI_VERSION}"
-          # In non-interactive mode the CLI prints a JSON result on stdout
-          result=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
-          state=$(jq -r '.deployment.readyState' <<< "$result")
-          url=$(jq -r '.deployment.url' <<< "$result")
-          echo "Deployed $url ($state)" >> "$GITHUB_STEP_SUMMARY"
-          [ "$state" = "READY" ]
+          # The CLI waits until the deployment is ready, exits non-zero if the build
+          # or deployment fails, and prints the deployment URL on stdout
+          url=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
