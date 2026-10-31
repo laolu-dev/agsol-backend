@@ -87,6 +87,7 @@ public class EmailService {
             Context context = new Context();
             context.setVariable("userName", userName);
             context.setVariable("otp", otpCode);
+            context.setVariable("otpDigits", otpCode.chars().mapToObj(Character::toString).toList());
             context.setVariable("expiryMinutes", 5);
 
             String templateName = "login-otp";
@@ -129,9 +130,10 @@ public class EmailService {
     /**
      * Validates OTP code format
      */
-    private void validateOtpCode(String otpCode) {
-        if (otpCode == null || otpCode.length() != 4 || !otpCode.matches("\\d{4}")) {
-            throw new IllegalArgumentException("OTP code must be exactly 4 digits");
+    static void validateOtpCode(String otpCode) {
+        // Length follows app.otp.length (4 or 6 today)
+        if (otpCode == null || !otpCode.matches("\\d{4,8}")) {
+            throw new IllegalArgumentException("OTP code must be 4 to 8 digits");
         }
     }
 }
