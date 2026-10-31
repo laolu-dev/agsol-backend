@@ -131,4 +131,4 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
   - **Error tracking:** Sentry (free tier) would capture unhandled exceptions with the request ID. It needs a Sentry account and a `SENTRY_DSN` per environment.
   - **Uptime checks:** an external monitor (e.g. Better Stack or UptimeRobot, both free) on `/actuator/health` for dev and prod. Each check also wakes an instance, so pick an interval with that in mind.
   - **Backups:** Supabase's free plan has no point-in-time recovery or downloadable daily backups. Options: Supabase Pro, or a scheduled `pg_dump` to private, encrypted storage. A dump holds users' personal data, so where it lives is your call.
-- [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.
+- [x] **Phase 4, tests** (`feat/phase4-tests`): JaCoCo coverage with a CI gate (85% lines, 65% branches; currently 89% / 70%), unit tests for JWT handling, Supabase Storage calls tested against a mock server, and tests for the cron cleanup, account endpoints and error responses.
