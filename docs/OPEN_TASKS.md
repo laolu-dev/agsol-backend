@@ -22,6 +22,7 @@ Only the backend talks to Supabase, as `postgres`, which bypasses RLS. No client
   - enable RLS with no policies on all six tables
   - revoke table, sequence and function grants from `anon`, `authenticated` and `service_role`, along with their default privileges for `postgres`
   - skip any of those roles that don't exist, so the migration also runs on the local and CI databases
+- [ ] After V5 reaches each project, enable RLS on Flyway's own table once, from the SQL editor: `ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY;`. It can't go in a migration: Flyway holds that table open on a second connection while migrating, so the `ALTER` waits forever.
 - [ ] Add `V6__index_foreign_keys.sql`, indexing `farm(farmer_id)`, `farm_boundary_file(farm_id)` and `verification_tokens(farmer_id)`.
   - Optional: a unique index on `verification_tokens(token)`.
 - [ ] Rerun the advisors on both projects. Afterwards, `has_table_privilege('anon', ...)` should return false for every table.
