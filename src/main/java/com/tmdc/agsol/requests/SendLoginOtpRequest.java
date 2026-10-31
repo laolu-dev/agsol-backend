@@ -8,4 +8,7 @@ public record SendLoginOtpRequest(
         @Email(message = "Invalid email format")
         String email
 ) {
+    public SendLoginOtpRequest {
+        email = EmailAddress.normalize(email);
+    }
 }

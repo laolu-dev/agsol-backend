@@ -20,6 +20,8 @@ import java.io.IOException;
 @Service
 public class EmailService {
     private final TemplateEngine templateEngine;
+    private static final int MAX_SEND_ATTEMPTS = 3;
+
     private SendGrid sendGrid;
 
     @Value("${sendgrid.api.key}")
@@ -120,10 +122,39 @@ public class EmailService {
         request.setEndpoint("mail/send");
         request.setBody(mail.build());
 
-        Response response = sendGrid.api(request);
+        // Rate limits (429) and SendGrid server errors are usually brief, so retry those a
+        // couple of times. Anything else (bad key, bad address) won't succeed on retry.
+        for (int attempt = 1; ; attempt++) {
+            Response response;
+            try {
+                response = sendGrid.api(request);
+            } catch (IOException e) {
+                if (attempt == MAX_SEND_ATTEMPTS) throw e;
+                pauseBeforeRetry(attempt);
+                continue;
+            }
 
-        if (response.getStatusCode() >= 400) {
-            throw new IOException("SendGrid API error: " + response.getStatusCode() + " - " + response.getBody());
+            int status = response.getStatusCode();
+            if (status < 400) {
+                return;
+            }
+
+            boolean retryable = status == 429 || status >= 500;
+            if (!retryable || attempt == MAX_SEND_ATTEMPTS) {
+                throw new IOException("SendGrid API error: " + status + " - " + response.getBody());
+            }
+            log.warn("SendGrid answered {} on attempt {}; retrying", status, attempt);
+            pauseBeforeRetry(attempt);
+        }
+    }
+
+    // 250 ms, then 1 s: short, because the request thread waits for the email
+    private static void pauseBeforeRetry(int attempt) throws IOException {
+        try {
+            Thread.sleep(attempt == 1 ? 250 : 1000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while retrying an email", e);
         }
     }
 
