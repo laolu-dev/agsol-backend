@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1
 # Vercel builds and runs this image on Fluid compute (see vercel.json).
 # Also works locally: docker build -f Dockerfile.vercel -t agsol-backend .
+#
+# Instances start on demand, so the image is tuned for startup time: a class data
+# sharing (CDS) archive built at image build time, and JIT/GC flags that favour a
+# fast start over peak throughput.
 
 # ---------- Build stage ----------
 # Same Maven version as .mvn/wrapper/maven-wrapper.properties
@@ -9,12 +13,13 @@ WORKDIR /workspace
 
 # Resolve dependencies first so they are cached between builds
 COPY pom.xml ./
-RUN mvn -B -q dependency:go-offline
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
 
 COPY src/ src/
 # Tests run in CI before deploy; the image build only packages
-RUN mvn -B -q -DskipTests package \
-    && java -Djarmode=tools -jar target/agsol-*.jar extract --layers --launcher --destination extracted
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q -DskipTests package \
+    && java -Djarmode=tools -jar target/agsol-*.jar extract --layers \
+        --application-filename app.jar --destination extracted
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:21-jre
@@ -28,13 +33,27 @@ COPY --from=build /workspace/extracted/spring-boot-loader/ ./
 COPY --from=build /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=build /workspace/extracted/application/ ./
 
+# TieredStopAtLevel=1: compile with C1 only, which starts much faster; this small API
+# never runs long enough on one instance to benefit from C2's peak performance.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
+
+# CDS training run: start the application context, then exit and archive the classes it
+# loaded. Deployed profiles open no database connection while starting (Flyway is off and
+# Hibernate skips JDBC metadata), so placeholder settings are enough here.
+RUN SPRING_PROFILES_ACTIVE=prod \
+    DATABASE_URL=jdbc:postgresql://localhost:5432/cds DATABASE_USERNAME=cds DATABASE_PASSWORD=cds \
+    SUPABASE_STORAGE_URL=http://localhost SUPABASE_SERVICE_KEY=cds SUPABASE_STORAGE_BUCKET=cds \
+    JWT_SECRET_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= CRON_SECRET=cds SENDGRID_API_KEY=cds \
+    EMAIL_FROM=cds@example.com EMAIL_REPLY_TO=cds@example.com \
+    FRONTEND_BASE_URL=http://localhost BACKEND_BASE_URL=http://localhost CORS_ALLOWED_ORIGINS=http://localhost \
+    java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar
+
 USER app
 
 # Safe default; the dev Vercel project overrides this with SPRING_PROFILES_ACTIVE=dev
 ENV SPRING_PROFILES_ACTIVE=prod \
-    PORT=8080 \
-    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
+    PORT=8080
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+ENTRYPOINT ["java", "-XX:SharedArchiveFile=app.jsa", "-jar", "app.jar"]
