@@ -2,6 +2,7 @@ package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmDTO;
+import com.tmdc.agsol.exception.ForbiddenException;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
@@ -115,9 +116,15 @@ public class FarmService {
                 .toList();
     }
 
-    // Someone else's farm is reported as missing, so farm IDs can't be probed
+    /** A farm that doesn't exist is 404; one that belongs to another farmer is 403. */
     private Farm getOwnedFarm(UUID farmId, UUID farmerId) {
-        return farmRepository.findByIdAndFarmerId(farmId, farmerId)
+        Farm farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
+
+        if (!farm.getFarmer().getId().equals(farmerId)) {
+            throw new ForbiddenException("You don't have permission to access this farm");
+        }
+
+        return farm;
     }
 }

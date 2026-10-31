@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmBoundaryFileDTO;
 import com.tmdc.agsol.events.StoredFilesDeleted;
+import com.tmdc.agsol.exception.ForbiddenException;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
 import com.tmdc.agsol.exception.ValidationException;
@@ -206,10 +207,16 @@ public class FarmBoundaryFileService {
         return String.format("farm-boundaries/%s/%s_%s", farmId, UUID.randomUUID(), safeName);
     }
 
-    // Anything that isn't the caller's is reported as missing, so IDs can't be probed
+    /** A farm that doesn't exist is 404; one that belongs to another farmer is 403. */
     private Farm getOwnedFarm(UUID farmId, UUID farmerId) {
-        return farmRepository.findByIdAndFarmerId(farmId, farmerId)
+        Farm farm = farmRepository.findById(farmId)
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
+
+        if (!farm.getFarmer().getId().equals(farmerId)) {
+            throw new ForbiddenException("You don't have permission to access this farm");
+        }
+
+        return farm;
     }
 
     private FarmBoundaryFile getOwnedFile(UUID farmId, UUID fileId, UUID farmerId) {
