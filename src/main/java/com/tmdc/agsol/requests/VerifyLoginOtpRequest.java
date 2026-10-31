@@ -12,4 +12,7 @@ public record VerifyLoginOtpRequest(
         @Size(max = 6, message = "Invalid or expired code. Please request a new one.")
         String otpCode
 ) {
+    public VerifyLoginOtpRequest {
+        email = EmailAddress.normalize(email);
+    }
 }

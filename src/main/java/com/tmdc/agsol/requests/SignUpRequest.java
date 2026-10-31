@@ -16,4 +16,7 @@ public record SignUpRequest(
         @Size(max = 255, message = "Email must be at most 255 characters")
         String email
 ) {
+    public SignUpRequest {
+        email = EmailAddress.normalize(email);
+    }
 }

@@ -118,10 +118,10 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
   - Rate-limit by IP at the edge (Vercel Firewall rules on `/api/v1/auth/*`). In-app limits wouldn't hold, since instances scale out and restart. Per-email limits already exist: one code per minute, 5 guesses per code.
   - Sign-up still answers 409 for an existing email, which reveals that the account exists.
   - JWT: refresh tokens, `iss`/`aud` claims, and upgrading jjwt from 0.11 to 0.12.
-- [ ] **Phase 1, correctness:**
-  - Lowercase and trim emails on sign-up and login (existing mixed-case emails need a data migration first).
-  - Make verification tokens unique and non-null.
-  - Replace `@Data` on entities, and finish or remove the half-built soft delete.
-- [ ] **Phase 2, performance:** the indexes in section 2, and lazy loading or N+1 queries on farms and files.
+- [x] **Phase 1, correctness** (`feat/phase1-correctness`): emails trimmed and lowercased, token and farm-owner constraints, a login-code index, `@Data` replaced on entities, soft-delete fields unmapped, and SendGrid retries.
+- [ ] **Phase 1 follow-ups:**
+  - Once Phase 1 is live in **both** dev and prod, add a migration dropping `farmer.deleted`, `deleted_at` and `deleted_by`. It has to wait because, until then, instances running older code still write those columns.
+  - Convert timestamp columns to `timestamptz` (they're `timestamp` read as UTC today, which works but is easy to misread).
+- [ ] **Phase 2, performance:** N+1 queries when mapping farms and files (the profile response embeds every farm and file), pagination, escaping `%`/`_` in search, and streaming uploads and downloads instead of loading whole files into memory.
 - [ ] **Phase 3, operations:** structured logs, error tracking, uptime checks on `/actuator/health`, and database backups and restore drills.
 - [ ] **Phase 4, tests:** integration tests for auth, farms and uploads in CI.

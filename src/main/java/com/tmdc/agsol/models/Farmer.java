@@ -4,7 +4,8 @@ import com.tmdc.agsol.enums.AccountStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
@@ -13,7 +14,8 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Data
+@Getter
+@Setter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
@@ -59,35 +61,14 @@ public class Farmer {
     @OneToMany(mappedBy = "farmer", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Farm> farms = new ArrayList<>();
 
-    @Column(nullable = false)
-    private boolean deleted = false;
-
-    @Column
-    private Instant deletedAt;
-
-    @Column
-    private UUID deletedBy;
+    // The deleted, deleted_at and deleted_by columns are unused (accounts are hard-deleted)
+    // and no longer mapped; a later migration drops them.
 
     @PrePersist
     public void prePersist() {
         emailVerified = false;
         accountEnabled = false;
-        deleted = false;
         createdAt = Instant.now();
         status = AccountStatus.PENDING_VERIFICATION;
-    }
-
-    public void markAsDeleted(UUID deletedByUserId) {
-        this.deleted = true;
-        this.deletedAt = Instant.now();
-        this.deletedBy = deletedByUserId;
-        this.status = AccountStatus.DELETED;
-    }
-
-    public void restore() {
-        this.deleted = false;
-        this.deletedAt = null;
-        this.deletedBy = null;
-        this.status = AccountStatus.ACTIVE;
     }
 }

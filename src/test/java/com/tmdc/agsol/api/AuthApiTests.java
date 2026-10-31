@@ -140,4 +140,29 @@ class AuthApiTests extends ApiTestSupport {
         mvc.perform(get("/api/v1/auth/me").header("Authorization", ada.bearer()))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void emailsAreCaseAndWhitespaceInsensitive() throws Exception {
+        mvc.perform(post("/api/v1/auth/sign-up")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("firstName", "Ada", "lastName", "Farmer", "email", " Ada@Example.COM "))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.email").value("ada@example.com"));
+
+        // The same address in another case is the same account
+        mvc.perform(post("/api/v1/auth/sign-up")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("firstName", "Ada", "lastName", "Again", "email", "ADA@example.com"))))
+                .andExpect(status().isConflict());
+
+        // Confirm via the emailed link, then log in using yet another spelling
+        org.mockito.ArgumentCaptor<String> link = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendVerificationEmail(org.mockito.ArgumentMatchers.eq("ada@example.com"), anyString(), link.capture());
+        mvc.perform(get("/api/v1/auth/confirm-email")
+                        .param("token", link.getValue().substring(link.getValue().indexOf("token=") + 6)))
+                .andExpect(header().string("Location", org.hamcrest.Matchers.endsWith("status=true")));
+
+        String code = requestCode("ada@example.com");
+        assertThat(submitCode(" Ada@EXAMPLE.com", code).getResponse().getStatus()).isEqualTo(200);
+    }
 }

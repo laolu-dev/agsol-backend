@@ -8,4 +8,7 @@ public record ResendRequest(
         @Email(message = "Invalid email format")
         String email
 ) {
+    public ResendRequest {
+        email = EmailAddress.normalize(email);
+    }
 }

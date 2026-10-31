@@ -4,7 +4,8 @@ import com.tmdc.agsol.enums.FarmStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
@@ -14,7 +15,8 @@ import java.util.UUID;
 
 @Entity
 @Builder
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Table(name = "farm")
@@ -38,7 +40,7 @@ public class Farm {
     private List<FarmBoundaryFile> files = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "farmer_id")
+    @JoinColumn(name = "farmer_id", nullable = false)
     private Farmer farmer;
 
     @Column(nullable = false)
