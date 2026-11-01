@@ -104,6 +104,20 @@ The backend sets the `ACCESS_TOKEN` cookie with `SameSite=None`, which only work
 - [ ] Pass the **Web** client ID as `serverClientId` in the app, so tokens keep the same audience. Otherwise, add the mobile client IDs to `GOOGLE_CLIENT_IDS`.
 - [ ] Mobile apps send `Authorization: Bearer` instead of relying on cookies.
 
+## Cold starts on Vercel
+
+Vercel stops idle instances quickly, so after a pause the next request starts a new one.
+
+- [x] Measured after #10 (Dublin region, CDS, startup JVM flags), on 1 November 2026:
+  - **Spring startup:** 4.2 s on Vercel, down from 17–19 s.
+  - **A cold request end to end:** 10.3 s, down from 17–28 s, with some earlier requests hanging past 60 s.
+  - **Warm requests:** about 0.65 s.
+- [ ] If 10 s cold starts are still too slow for users, the options, from least to most effort:
+  - **Hikari:** connect at startup, so the first request doesn't open the TLS connection to the database itself.
+  - **An uptime check every few minutes** keeps one instance warm most of the time (doubles as monitoring; see Phase 3).
+  - **Spring AOT processing:** saves roughly another second of startup.
+  - **Host with an always-on instance** (Railway, Render, Fly.io), which removes cold starts at a small monthly cost.
+
 ## 4. Hardening plan (from the initial review)
 
 - [x] **Phase 0, security** (`feat/phase0-security`): ownership checks, login-code hardening, logout revocation, file upload/download fixes, request validation, JSON 401/403, and API tests.
