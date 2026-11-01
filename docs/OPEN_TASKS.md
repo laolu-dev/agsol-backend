@@ -2,28 +2,68 @@
 
 Work that is planned but not done yet. Tick items off (or delete them) as they land.
 
-## 1. Deployment follow-ups
+## 1. Prod setup and release
 
-- [ ] Set the missing environment variables on the Vercel project `agsol-backend-prod`: `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`, and `SENDGRID_API_KEY` if it isn't set yet.
-- [ ] Confirm `EMAIL_FROM` in both Vercel projects. It's currently copied from an old `.env`. Use an address on a domain verified in SendGrid, e.g. `no-reply@agsoln.app`.
-- [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod` and `agsol-dev` → `agsol-backend-dev`.
-- [ ] Check the Vercel plan. Hobby is for non-commercial use only, so a production app needs Pro.
-- [ ] Protect `dev` and `main` on GitHub: require a PR and a passing `test` check, and block direct pushes. Docs-only PRs skip CI, so they need the admin bypass to merge.
-- [ ] Shut down the old Railway deployment (`agsol-backend.up.railway.app`).
-- [ ] Rotate any JWT signing key that was ever committed. Keys in git history are public; the new Vercel keys are fine.
+Prod still runs the old code on Railway (`agsol-backend.up.railway.app`). Its database, the Supabase project `agsol` (`ffyujhfxoagnhpdnxzvz`), is at migration V4. Releasing means merging `dev` into `main`: CI then tests, migrates prod's database to V8, and deploys to the Vercel project `agsol-backend-prod`.
+
+### Before the release
+
+**Accounts and plans**
+- [ ] Move Vercel to **Pro**. Hobby is for non-commercial use only.
+- [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod`, `agsol-dev` → `agsol-backend-dev`.
+
+**Vercel project `agsol-backend-prod`** (Settings → Environment Variables, Production target)
+- [ ] Add the two missing variables:
+  - `FRONTEND_BASE_URL`: the prod frontend's address. Confirmation emails redirect there.
+  - `CORS_ALLOWED_ORIGINS`: the prod frontend's origin (comma-separated if there are several).
+- [ ] Decide `OTP_LENGTH`. Leave it unset (6 digits) if the Flutter app accepts 6-digit codes by release day; otherwise set `4` until it does.
+- [ ] Check `BACKEND_BASE_URL` is the prod API address ending in `/api/v1`, since confirmation links are built from it.
+- [ ] Check `EMAIL_FROM` is an address on a domain verified in SendGrid (e.g. `no-reply@agsoln.app`). The current value was copied from an old `.env`.
+- [ ] Check `JWT_SECRET_KEY` and `CRON_SECRET` are newly generated, not dev's values and not any key that was ever committed.
+
+**Supabase project `agsol`** (dashboard)
+- [ ] Integrations → Data API: turn off **Automatically expose new tables** (Settings), then **Enable Data API** (Overview). Nothing uses it.
+- [ ] Take a backup before migrating: V7 rewrites the 6 boundary-file paths, and the free plan has no point-in-time recovery. For example `pg_dump` over the session pooler, stored somewhere private.
+
+**GitHub**
+- [ ] Protect `main` (and `dev`): require a pull request and a passing `test` check, and block direct pushes. Docs-only PRs skip CI, so they need the admin bypass to merge.
+- [ ] Check the `FLYWAY_URL_PROD`, `FLYWAY_USER_PROD` and `FLYWAY_PASSWORD_PROD` secrets still work. The dev password needed fixing on the first run, so test with `psql` as before.
+
+**Frontend**
+- [ ] Ship the backend-facing changes listed under Phase 0 and Phase 2 follow-ups (6-digit codes or `OTP_LENGTH=4`, JSON profile updates, logout path, direct uploads and signed downloads), or confirm the current app works with the old paths that are still served.
+- [ ] Point the prod frontend at the new API address.
+
+### Release
+- [ ] Open a PR from `dev` into `main` and merge it once `test` passes.
+- [ ] Watch the `deploy` job: Flyway should apply V5–V8, then Vercel should deploy.
+
+### After the release
+- [ ] Smoke-test prod:
+  - `/actuator/health` returns UP, and `x-vercel-id` shows `dub1`
+  - a request without a token returns 401
+  - a login code arrives by email and works
+  - listing farms works, and an existing boundary file downloads (this checks V7's path repair)
+- [ ] Once V5 has run, enable RLS on Flyway's table from the SQL editor: `ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY;`
+- [ ] Rerun the Supabase advisors on prod; the RLS findings should be gone.
+- [ ] Check Vercel → Settings → Cron Jobs lists `/internal/cron/cleanup` for prod.
+- [ ] Expect users to log in again: Railway's tokens are signed with a different key, so they won't be accepted.
+
+### Cutover
+- [ ] Once the frontend uses the new API, shut down the Railway deployment.
+- [ ] Rotate or retire any JWT signing key that was ever committed (shutting Railway down retires the old ones).
 - [ ] Resolve the old GitGuardian incidents, now that the Gmail app password has been revoked.
 
 ## 2. Supabase advisor findings
 
 Only the backend talks to Supabase, as `postgres`, which bypasses RLS. No client uses the Data API.
 
-- [ ] In both projects' dashboards (Integrations → Data API), turn off **Automatically expose new tables** (Settings tab), then turn off **Enable Data API** (Overview tab).
-- [ ] Add `V5__restrict_data_api_access.sql`:
+- [ ] In both projects' dashboards (Integrations → Data API; prod's is also in section 1), turn off **Automatically expose new tables** (Settings tab), then turn off **Enable Data API** (Overview tab).
+- [x] Add `V5__restrict_data_api_access.sql`:
   - enable RLS with no policies on all six tables
   - revoke table, sequence and function grants from `anon`, `authenticated` and `service_role`, along with their default privileges for `postgres`
   - skip any of those roles that don't exist, so the migration also runs on the local and CI databases
 - [ ] After V5 reaches each project, enable RLS on Flyway's own table once, from the SQL editor: `ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY;`. It can't go in a migration: Flyway holds that table open on a second connection while migrating, so the `ALTER` waits forever.
-- [ ] Add `V6__index_foreign_keys.sql`, indexing `farm(farmer_id)`, `farm_boundary_file(farm_id)` and `verification_tokens(farmer_id)`.
+- [x] Add `V6__index_foreign_keys.sql`, indexing `farm(farmer_id)`, `farm_boundary_file(farm_id)` and `verification_tokens(farmer_id)`.
   - Optional: a unique index on `verification_tokens(token)`.
 - [ ] Rerun the advisors on both projects. Afterwards, `has_table_privilege('anon', ...)` should return false for every table.
 - [ ] Keep `flyway_schema_history_s_idx`.
