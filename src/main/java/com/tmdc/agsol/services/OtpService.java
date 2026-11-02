@@ -6,7 +6,6 @@ import com.tmdc.agsol.repositories.OtpRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -57,12 +56,14 @@ public class OtpService {
     }
 
     /**
-     * Checks a code and consumes it on success. Runs in its own transaction so a wrong
-     * guess is counted even though the caller's transaction rolls back on the error.
+     * Checks a code and consumes it on success. The code's row stays locked until the
+     * transaction ends, so concurrent guesses are counted one by one and a code can only
+     * be used once. A wrong guess throws without rolling back, so it is still counted;
+     * callers must not roll back on ValidationException either.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ValidationException.class)
+    @Transactional(noRollbackFor = ValidationException.class)
     public void verifyCode(String email, String otpCode) {
-        OtpCode otp = otpRepository.findFirstByEmailOrderByCreatedAtDesc(email)
+        OtpCode otp = otpRepository.findLatestByEmailForUpdate(email)
                 .filter(code -> !code.isExpired())
                 .orElseThrow(() -> new ValidationException(INVALID_CODE));
 

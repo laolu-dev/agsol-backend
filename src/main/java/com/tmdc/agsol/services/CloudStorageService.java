@@ -30,9 +30,11 @@ public class CloudStorageService {
     private String bucket;
 
     public CloudStorageService(RestTemplateBuilder restTemplateBuilder) {
+        // Calls run on the request thread, so fail fast if storage is unreachable. The read
+        // timeout is long enough to pull a 50 MB upload back for checking.
         this.restTemplateBuilder = restTemplateBuilder
-                .connectTimeout(Duration.ofSeconds(30))
-                .readTimeout(Duration.ofSeconds(60))
+                .connectTimeout(Duration.ofSeconds(3))
+                .readTimeout(Duration.ofSeconds(30))
                 .build();
     }
 

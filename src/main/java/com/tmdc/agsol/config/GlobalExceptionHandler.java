@@ -4,6 +4,7 @@ import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.exception.ApiException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -33,6 +34,13 @@ public class GlobalExceptionHandler {
             return error(ex.getHttpStatus(), "Something went wrong. Please try again.");
         }
         return error(ex.getHttpStatus(), ex.getMessage());
+    }
+
+    // A unique constraint caught a race between two requests (e.g. the same email signing up twice)
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleConflict(DataIntegrityViolationException ex) {
+        log.warn("Request conflicts with existing data: {}", ex.getMostSpecificCause().getMessage());
+        return error(HttpStatus.CONFLICT, "This conflicts with existing data. Please refresh and try again.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
