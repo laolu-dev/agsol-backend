@@ -12,5 +12,7 @@ public interface FarmBoundaryRepository extends JpaRepository<FarmBoundaryFile, 
 
     boolean existsByFarmId(UUID farmId);
 
+    boolean existsByFilePath(String filePath);
+
     Optional<FarmBoundaryFile> findByIdAndFarmId(UUID id, UUID farmId);
 }

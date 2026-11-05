@@ -97,17 +97,27 @@ Every idle period ends with a JVM cold start, which the first user waits through
 
 Each phase is one PR into `dev` with tests, following the existing Phase 0–2 pattern. The order is by risk.
 
-### Phase 5: stop the stalls and races (P0)
+### Phase 5: stop the stalls and races (P0) (done, `feat/phase5-concurrency`)
 
-1. **Login transaction (A1, B1, B2):** remove `REQUIRES_NEW`. Do the OTP check in one transaction, using an atomic statement:
-   `UPDATE otp_code SET attempts = attempts + 1 WHERE id = :id AND attempts < :max RETURNING attempts`
-   (or `@Lock(PESSIMISTIC_WRITE)` on `findFirstByEmail…`). On success, `DELETE … WHERE id = :id` and check that the row count is 1. Commit the wrong-guess count by throwing *after* the commit, from the controller or a `TransactionTemplate`, rather than from a nested transaction.
-2. **Single OTP per email (B3):** migration `V9`: a unique index on `otp_code(email)`. `generateCode` becomes `INSERT … ON CONFLICT (email) DO UPDATE … WHERE otp_code.created_at < now() - cooldown RETURNING …`, so the cooldown and the replacement happen in one atomic step.
-3. **One boundary per farm (B4, B5):** `V9` also replaces `idx_farm_boundary_file_farm_id` with a unique index. Map the duplicate-key error to 409, and in `saveBoundary` skip the storage cleanup on that error.
-4. **Network calls outside transactions (A2, A3):** split the boundary service: a short transaction for the ownership check, the storage call with no transaction, then a short transaction to insert. Send emails and storage deletes with `@TransactionalEventListener` + `@Async` on a small bounded executor, and **wait for them** before the response returns (a `CompletableFuture` joined in the controller). The work stays on-request, which the serverless platform needs, but the connection is free while it waits. Alternatively, run the event publish after the service method returns.
-5. **Timeouts:** SendGrid client 3 s connect and 10 s read (pass a configured `Client` to `new SendGrid(key, client)`). Storage 3 s/15 s.
-6. **Duplicate sign-ups (B6):** handle `DataIntegrityViolationException` → 409 in `GlobalExceptionHandler`.
-7. **Tests:** concurrency tests using `ExecutorService` + `CountDownLatch` against the real Postgres in CI: 10 parallel wrong guesses must count 10; 2 parallel boundary confirms must give exactly 1 row; 6 parallel logins must finish within the pool's capacity.
+What landed differs from the first draft of this plan in two places:
+
+- **No new migration.** A unique index on `otp_code(email)` would break the code that's already deployed: when it re-issues a code, Hibernate flushes the new code's insert before the old code's delete. Migrations must stay compatible with the running code, so the races are closed with row locks instead. The farmer row is locked while a code or verification email is issued; the code row while it's checked; the farm row while a boundary is recorded.
+- **No `@Async`.** Emails and storage deletes are published once the service's transaction has committed and released its connection (`TransactionTemplate`, then `publishEvent`). They still run on the request thread, before the response, as the serverless platform requires.
+
+| Fixed | How |
+|-------|-----|
+| A1 pool deadlock at login | `verifyCode` joins the caller's transaction (`noRollbackFor = ValidationException`) instead of `REQUIRES_NEW` |
+| A2 storage calls inside transactions | Short transactions before and after each storage call in `FarmBoundaryFileService` |
+| A3 email and storage deletes holding a connection | Published after commit (`FarmerService`, `FarmService`, `FarmBoundaryFileService`) |
+| B1, B2 parallel guesses / double login | `SELECT … FOR UPDATE` on the latest code |
+| B3 two codes from a double-click | `SELECT … FOR UPDATE` on the farmer before the cooldown check (also for verification emails) |
+| B4, B5 two boundaries per farm | `SELECT … FOR UPDATE` on the farm, then re-check; a failed save keeps the file if another confirm recorded it |
+| B6 duplicate sign-up → 500 | `saveAndFlush` mapped to 409, plus a 409 handler for `DataIntegrityViolationException` |
+| C4 timeouts | SendGrid 3 s connect / 10 s socket; storage 3 s connect / 30 s read |
+
+`ConcurrencyApiTests` covers each of these (8 tests). All 8 fail on the previous code; the two login tests hit the 10 s pool timeout.
+
+Still open: a unique index on `farm_boundary_file(farm_id)` as a second line of defence. It's safe for deployed code, but first check that neither database already has a farm with two boundaries.
 
 ### Phase 6: correctness and security (P1)
 

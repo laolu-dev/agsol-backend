@@ -10,6 +10,9 @@ import com.sendgrid.helpers.mail.objects.Content;
 import com.sendgrid.helpers.mail.objects.Email;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
+import com.sendgrid.Client;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.impl.client.HttpClients;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
@@ -38,9 +41,17 @@ public class EmailService {
         this.templateEngine = templateEngine;
     }
 
+    // The default SendGrid client has no timeouts, so a hung connection would hold the
+    // request thread indefinitely
     @PostConstruct
     void init() {
-        this.sendGrid = new SendGrid(sendGridApiKey);
+        RequestConfig timeouts = RequestConfig.custom()
+                .setConnectTimeout(3_000)
+                .setConnectionRequestTimeout(3_000)
+                .setSocketTimeout(10_000)
+                .build();
+        this.sendGrid = new SendGrid(sendGridApiKey,
+                new Client(HttpClients.custom().setDefaultRequestConfig(timeouts).build()));
     }
 
     /**

@@ -19,13 +19,22 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Methods that send email or delete stored files do their database work in a transaction
+ * first and publish the event once it has committed. The listeners then run with no
+ * database connection checked out; with only a few connections per instance, a slow
+ * email provider would otherwise hold up every other request.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -36,51 +45,60 @@ public class FarmerService {
     private final VerificationTokenService verificationTokenService;
     private final FarmerRepository repository;
     private final AppHelper helper;
+    private final TransactionTemplate transaction;
 
     @Value("${app.backend.base-url}")
     private String backendBaseUrl;
 
+    private record SignedUp(FarmerDTO user, VerificationEmailRequested email) {
+    }
+
     // Sign Up
-    @Transactional
     public FarmerDTO signUp(SignUpRequest request) {
         // Validate email format
         validateEmailFormat(request.email());
 
-        if (repository.existsByEmail(request.email())) {
-            log.warn("Signup attempt with existing email: {}", LogMasking.email(request.email()));
-            throw new ResourceAlreadyExistsException("Email already exists");
-        }
+        SignedUp signedUp = transaction.execute(status -> {
+            if (repository.existsByEmail(request.email())) {
+                log.warn("Signup attempt with existing email: {}", LogMasking.email(request.email()));
+                throw new ResourceAlreadyExistsException("Email already exists");
+            }
 
-        Farmer user = Farmer.builder()
-                .firstName(request.firstName())
-                .lastName(request.lastName())
-                .email(request.email())
-                .build();
+            Farmer user = Farmer.builder()
+                    .firstName(request.firstName())
+                    .lastName(request.lastName())
+                    .email(request.email())
+                    .build();
 
-        repository.save(user);
-        log.info("New user registered: {}", LogMasking.email(user.getEmail()));
+            try {
+                // Flush now, so a sign-up racing this one for the same email fails here
+                repository.saveAndFlush(user);
+            } catch (DataIntegrityViolationException e) {
+                throw new ResourceAlreadyExistsException("Email already exists");
+            }
+            log.info("New user registered: {}", LogMasking.email(user.getEmail()));
 
-        String token = verificationTokenService.generateToken(user);
-        String confirmationUrl = generateConfirmationUrl(token);
+            String token = verificationTokenService.generateToken(user);
+            return new SignedUp(helper.mapToFarmerDTO(user), new VerificationEmailRequested(
+                    request.email(),
+                    request.firstName(),
+                    generateConfirmationUrl(token)
+            ));
+        });
 
-        eventPublisher.publishEvent(new VerificationEmailRequested(
-                request.email(),
-                request.firstName(),
-                confirmationUrl
-        ));
-
-        return helper.mapToFarmerDTO(user);
+        eventPublisher.publishEvent(signedUp.email());
+        return signedUp.user();
     }
 
     /**
      * Sends a new verification email when the account exists and is unverified. Answers the
      * same way in every case, so the endpoint can't be used to find out which emails exist.
      */
-    @Transactional
     public void resendVerificationEmail(ResendRequest request) {
-        repository.findByEmail(request.email())
-                .filter(user -> !user.isEmailVerified())
-                .ifPresent(this::sendVerificationEmail);
+        transaction.execute(status -> repository.findByEmailForUpdate(request.email())
+                        .filter(user -> !user.isEmailVerified())
+                        .flatMap(this::verificationEmailFor))
+                .ifPresent(eventPublisher::publishEvent);
     }
 
     // Verify Email
@@ -112,33 +130,37 @@ public class FarmerService {
      * and unverified accounts get the verification email again; the caller always sees
      * the same response, so the endpoint can't be used to find out which emails exist.
      */
-    @Transactional
     public void requestLoginCode(String email) {
-        Farmer user = repository.findByEmail(email).orElse(null);
+        transaction.execute(status -> loginEmailFor(email)).ifPresent(eventPublisher::publishEvent);
+    }
+
+    // The email requestLoginCode should send, if any. The farmer row is locked, so a
+    // concurrent request for the same account waits and then sees this one's cooldown.
+    private Optional<Object> loginEmailFor(String email) {
+        Farmer user = repository.findByEmailForUpdate(email).orElse(null);
 
         // Unverified accounts are also disabled until they verify, so only a verified
         // and disabled account counts as deactivated
         if (user == null || (user.isEmailVerified() && !user.isAccountEnabled())) {
             log.info("Login code requested for an unknown or disabled account");
-            return;
+            return Optional.empty();
         }
 
         if (!user.isEmailVerified()) {
-            sendVerificationEmail(user);
-            return;
+            return verificationEmailFor(user).map(Object.class::cast);
         }
 
-        otpService.generateCode(email).ifPresentOrElse(
-                code -> {
-                    eventPublisher.publishEvent(new LoginOtpRequested(email, user.getFirstName(), code));
-                    log.info("Login code sent to: {}", LogMasking.email(email));
-                },
-                () -> log.info("Login code for {} requested again within the cooldown; not sent", LogMasking.email(email))
-        );
+        Optional<String> code = otpService.generateCode(email);
+        if (code.isEmpty()) {
+            log.info("Login code for {} requested again within the cooldown; not sent", LogMasking.email(email));
+            return Optional.empty();
+        }
+        log.info("Login code sent to: {}", LogMasking.email(email));
+        return Optional.of(new LoginOtpRequested(email, user.getFirstName(), code.get()));
     }
 
-    // Verify Login OTP
-    @Transactional
+    // Verify Login OTP. A wrong code must not roll back, so that the guess stays counted.
+    @Transactional(noRollbackFor = ValidationException.class)
     public LoginResponse verifyOtpCode(VerifyLoginOtpRequest request) {
         Farmer user = repository.findByEmail(request.email())
                 .filter(farmer -> farmer.isEmailVerified() && farmer.isAccountEnabled())
@@ -211,24 +233,27 @@ public class FarmerService {
         log.info("Account deactivated: {}", LogMasking.email(user.getEmail()));
     }
 
-    //  Delete Account
-    @Transactional
+    //  Delete Account, then its stored files once the delete has committed
     public void deleteAccount(UUID id) {
-        Farmer user = repository.findById(id)
-                .orElseThrow(() -> new NotFoundException("User not found"));
+        List<String> storedFiles = transaction.execute(status -> {
+            Farmer user = repository.findById(id)
+                    .orElseThrow(() -> new NotFoundException("User not found"));
 
-        List<String> storedFiles = user.getFarms().stream()
-                .flatMap(farm -> farm.getFiles().stream())
-                .map(FarmBoundaryFile::getFilePath)
-                .toList();
+            List<String> paths = user.getFarms().stream()
+                    .flatMap(farm -> farm.getFiles().stream())
+                    .map(FarmBoundaryFile::getFilePath)
+                    .toList();
 
-        // verification_tokens references farmer without ON DELETE CASCADE
-        verificationTokenService.deleteTokensFor(user);
-        otpService.deleteCodesFor(user.getEmail());
-        repository.delete(user);
+            // verification_tokens references farmer without ON DELETE CASCADE
+            verificationTokenService.deleteTokensFor(user);
+            otpService.deleteCodesFor(user.getEmail());
+            repository.delete(user);
+
+            log.warn("Account deleted: {}", LogMasking.email(user.getEmail()));
+            return paths;
+        });
+
         eventPublisher.publishEvent(new StoredFilesDeleted(storedFiles));
-
-        log.warn("Account deleted: {}", LogMasking.email(user.getEmail()));
     }
 
     private void validateEmailFormat(String email) {
@@ -237,13 +262,15 @@ public class FarmerService {
         }
     }
 
-    private void sendVerificationEmail(Farmer user) {
-        verificationTokenService.generateTokenIfCooledDown(user).ifPresentOrElse(
-                token -> eventPublisher.publishEvent(new VerificationEmailRequested(
-                        user.getEmail(), user.getFirstName(), generateConfirmationUrl(token))),
-                () -> log.info("Verification email for {} requested again within the cooldown; not sent",
-                        LogMasking.email(user.getEmail()))
-        );
+    // A new verification email for the farmer, unless one went out within the cooldown
+    private Optional<VerificationEmailRequested> verificationEmailFor(Farmer user) {
+        Optional<String> token = verificationTokenService.generateTokenIfCooledDown(user);
+        if (token.isEmpty()) {
+            log.info("Verification email for {} requested again within the cooldown; not sent",
+                    LogMasking.email(user.getEmail()));
+        }
+        return token.map(value -> new VerificationEmailRequested(
+                user.getEmail(), user.getFirstName(), generateConfirmationUrl(value)));
     }
 
 

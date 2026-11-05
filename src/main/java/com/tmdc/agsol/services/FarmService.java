@@ -21,6 +21,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
@@ -35,6 +36,7 @@ public class FarmService {
     private final FarmerRepository userRepository;
     private final AppHelper helper;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionTemplate transaction;
 
     // Create Farm (always owned by the logged-in farmer)
     @Transactional
@@ -92,18 +94,22 @@ public class FarmService {
         return helper.mapToFarmDTO(farm);
     }
 
-    // Delete Farm, then its stored boundary files once the delete has committed
-    @Transactional
+    // Delete Farm, then its stored boundary files once the delete has committed and the
+    // database connection is released (storage calls can be slow)
     public void deleteFarm(UUID farmId, UUID farmerId) {
-        Farm farm = getOwnedFarm(farmId, farmerId);
+        List<String> storedFiles = transaction.execute(status -> {
+            Farm farm = getOwnedFarm(farmId, farmerId);
 
-        List<String> storedFiles = farm.getFiles().stream()
-                .map(FarmBoundaryFile::getFilePath)
-                .toList();
+            List<String> paths = farm.getFiles().stream()
+                    .map(FarmBoundaryFile::getFilePath)
+                    .toList();
 
-        farmRepository.delete(farm);
+            farmRepository.delete(farm);
+            log.info("Farm '{}' deleted by farmer: {}", farm.getFarmName(), farmerId);
+            return paths;
+        });
+
         eventPublisher.publishEvent(new StoredFilesDeleted(storedFiles));
-        log.info("Farm '{}' deleted by farmer: {}", farm.getFarmName(), farmerId);
     }
 
     // Search User's Farms

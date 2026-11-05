@@ -13,11 +13,10 @@ import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.repositories.FarmBoundaryRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
@@ -31,9 +30,14 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+/**
+ * Storage calls (uploads, downloads, signing) run outside any database transaction: they
+ * can take seconds, and each instance only has a few connections. The database work around
+ * them is done in short transactions instead, and the farm row is locked while a boundary
+ * is recorded, so two uploads for one farm can't both pass the one-boundary check.
+ */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FarmBoundaryFileService {
     private static final long MAX_FILE_SIZE = 50 * 1024 * 1024;
     private static final int MAX_STORED_NAME_LENGTH = 100;
@@ -54,8 +58,28 @@ public class FarmBoundaryFileService {
     private final CloudStorageService storageService;
     private final ApplicationEventPublisher eventPublisher;
     private final AppHelper helper;
+    private final TransactionTemplate transaction;
+    private final TransactionTemplate readOnlyTransaction;
 
     private static final Duration DOWNLOAD_URL_LIFETIME = Duration.ofMinutes(5);
+
+    public FarmBoundaryFileService(
+            FarmBoundaryRepository repository,
+            FarmRepository farmRepository,
+            CloudStorageService storageService,
+            ApplicationEventPublisher eventPublisher,
+            AppHelper helper,
+            TransactionTemplate transaction
+    ) {
+        this.repository = repository;
+        this.farmRepository = farmRepository;
+        this.storageService = storageService;
+        this.eventPublisher = eventPublisher;
+        this.helper = helper;
+        this.transaction = transaction;
+        this.readOnlyTransaction = new TransactionTemplate(transaction.getTransactionManager());
+        this.readOnlyTransaction.setReadOnly(true);
+    }
 
     public record DownloadedFile(byte[] content, String fileName, String contentType) {
     }
@@ -63,11 +87,8 @@ public class FarmBoundaryFileService {
     public record UploadTarget(String uploadUrl, String storagePath) {
     }
 
-    @Transactional
     public FarmBoundaryFileDTO uploadFile(UUID farmId, MultipartFile file, UUID farmerId) throws IOException {
-        Farm farm = getOwnedFarm(farmId, farmerId);
-
-        requireNoBoundary(farmId);
+        requireFarmWithoutBoundary(farmId, farmerId);
 
         if (file == null || file.isEmpty()) {
             throw new ValidationException("File cannot be empty");
@@ -82,7 +103,7 @@ public class FarmBoundaryFileService {
         storageService.upload(content, storagePath, CONTENT_TYPES.get(extension));
         log.info("Uploaded boundary file for farm {} to {}", farmId, storagePath);
 
-        return saveBoundary(farm, storagePath, originalFilename, extension, content.length);
+        return saveBoundary(farmId, farmerId, storagePath, originalFilename, extension, content.length);
     }
 
     /**
@@ -90,10 +111,8 @@ public class FarmBoundaryFileService {
      * browser PUTs the file to. Files then never pass through this API, so Vercel's 4.5 MB
      * request limit doesn't apply.
      */
-    @Transactional(readOnly = true)
     public UploadTarget prepareDirectUpload(UUID farmId, String fileName, UUID farmerId) {
-        getOwnedFarm(farmId, farmerId);
-        requireNoBoundary(farmId);
+        requireFarmWithoutBoundary(farmId, farmerId);
         validateFileName(fileName);
 
         String storagePath = generateStoragePath(farmId, fileName);
@@ -104,10 +123,8 @@ public class FarmBoundaryFileService {
      * Step 2 of a direct upload: checks what the browser uploaded, then records it. A file that
      * fails the checks is deleted from storage.
      */
-    @Transactional
     public FarmBoundaryFileDTO confirmDirectUpload(UUID farmId, String storagePath, String fileName, UUID farmerId) {
-        Farm farm = getOwnedFarm(farmId, farmerId);
-        requireNoBoundary(farmId);
+        requireFarmWithoutBoundary(farmId, farmerId);
         String extension = validateFileName(fileName);
 
         // Only paths handed out for this farm by prepareDirectUpload are accepted
@@ -133,33 +150,41 @@ public class FarmBoundaryFileService {
             throw e;
         }
 
-        return saveBoundary(farm, storagePath, fileName, extension, content.length);
+        return saveBoundary(farmId, farmerId, storagePath, fileName, extension, content.length);
     }
 
-    @Transactional(readOnly = true)
     public String createDownloadUrl(UUID farmId, UUID fileId, UUID farmerId) {
-        FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
-        return storageService.createSignedDownloadUrl(boundary.getFilePath(), DOWNLOAD_URL_LIFETIME);
+        String path = readOnlyTransaction.execute(status -> getOwnedFile(farmId, fileId, farmerId).getFilePath());
+        return storageService.createSignedDownloadUrl(path, DOWNLOAD_URL_LIFETIME);
     }
 
-    private FarmBoundaryFileDTO saveBoundary(Farm farm, String storagePath, String originalFilename,
-                                             String extension, long size) {
+    // Records an uploaded file, or deletes it from storage if it can't be recorded
+    private FarmBoundaryFileDTO saveBoundary(UUID farmId, UUID farmerId, String storagePath,
+                                             String originalFilename, String extension, long size) {
         try {
-            FarmBoundaryFile saved = repository.saveAndFlush(FarmBoundaryFile.builder()
-                    .fileName(extractFileName(originalFilename))
-                    .originalFileName(originalFilename)
-                    .fileType(extension.equals("zip") ? "shp" : extension.equals("kml") ? "kml" : "geojson")
-                    .fileSize(size)
-                    .filePath(storagePath)
-                    .contentType(CONTENT_TYPES.get(extension))
-                    .farm(farm)
-                    .build());
+            return transaction.execute(status -> {
+                Farm farm = getOwnedFarm(farmId, farmerId, true);
+                requireNoBoundary(farmId);
 
-            return helper.mapToFarmBoundaryDTO(saved);
+                FarmBoundaryFile saved = repository.saveAndFlush(FarmBoundaryFile.builder()
+                        .fileName(extractFileName(originalFilename))
+                        .originalFileName(originalFilename)
+                        .fileType(extension.equals("zip") ? "shp" : extension.equals("kml") ? "kml" : "geojson")
+                        .fileSize(size)
+                        .filePath(storagePath)
+                        .contentType(CONTENT_TYPES.get(extension))
+                        .farm(farm)
+                        .build());
+
+                return helper.mapToFarmBoundaryDTO(saved);
+            });
         } catch (RuntimeException e) {
-            // The row didn't save, so don't leave the uploaded file behind
+            // The row didn't save, so don't leave the file behind. The exception: the same
+            // direct upload confirmed twice at once, where the other confirm recorded this file.
             try {
-                storageService.delete(storagePath);
+                if (!repository.existsByFilePath(storagePath)) {
+                    storageService.delete(storagePath);
+                }
             } catch (RuntimeException cleanupEx) {
                 log.error("Failed to clean up {} after a failed save", storagePath, cleanupEx);
             }
@@ -167,24 +192,33 @@ public class FarmBoundaryFileService {
         }
     }
 
-    @Transactional(readOnly = true)
     public DownloadedFile downloadFile(UUID farmId, UUID fileId, UUID farmerId) {
-        FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
+        FarmBoundaryFile boundary = readOnlyTransaction.execute(status -> getOwnedFile(farmId, fileId, farmerId));
         byte[] content = storageService.download(boundary.getFilePath());
 
         return new DownloadedFile(content, boundary.getOriginalFileName(), boundary.getContentType());
     }
 
     // Delete the row, then the stored file once the delete has committed
-    @Transactional
     public void deleteFile(UUID farmId, UUID fileId, UUID farmerId) {
-        FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
+        String path = transaction.execute(status -> {
+            FarmBoundaryFile boundary = getOwnedFile(farmId, fileId, farmerId);
 
-        boundary.getFarm().getFiles().remove(boundary);
-        repository.delete(boundary);
-        eventPublisher.publishEvent(new StoredFilesDeleted(List.of(boundary.getFilePath())));
+            boundary.getFarm().getFiles().remove(boundary);
+            repository.delete(boundary);
+            return boundary.getFilePath();
+        });
 
+        eventPublisher.publishEvent(new StoredFilesDeleted(List.of(path)));
         log.info("Boundary file {} deleted from farm {}", fileId, farmId);
+    }
+
+    // Fails fast, before any file is moved; saveBoundary checks again under the farm lock
+    private void requireFarmWithoutBoundary(UUID farmId, UUID farmerId) {
+        readOnlyTransaction.executeWithoutResult(status -> {
+            getOwnedFarm(farmId, farmerId, false);
+            requireNoBoundary(farmId);
+        });
     }
 
     private void requireNoBoundary(UUID farmId) {
@@ -279,8 +313,8 @@ public class FarmBoundaryFileService {
     }
 
     /** A farm that doesn't exist is 404; one that belongs to another farmer is 403. */
-    private Farm getOwnedFarm(UUID farmId, UUID farmerId) {
-        Farm farm = farmRepository.findById(farmId)
+    private Farm getOwnedFarm(UUID farmId, UUID farmerId, boolean lock) {
+        Farm farm = (lock ? farmRepository.findByIdForUpdate(farmId) : farmRepository.findById(farmId))
                 .orElseThrow(() -> new NotFoundException("Farm not found"));
 
         if (!farm.getFarmer().getId().equals(farmerId)) {
@@ -291,7 +325,7 @@ public class FarmBoundaryFileService {
     }
 
     private FarmBoundaryFile getOwnedFile(UUID farmId, UUID fileId, UUID farmerId) {
-        getOwnedFarm(farmId, farmerId);
+        getOwnedFarm(farmId, farmerId, false);
         return repository.findByIdAndFarmId(fileId, farmId)
                 .orElseThrow(() -> new NotFoundException("Boundary file not found"));
     }

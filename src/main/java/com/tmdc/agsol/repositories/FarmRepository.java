@@ -2,17 +2,25 @@ package com.tmdc.agsol.repositories;
 
 import com.tmdc.agsol.models.Farm;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface FarmRepository extends JpaRepository<Farm, UUID> {
     List<Farm> findByFarmerId(UUID farmerId);
+
+    // Locks the farm until the transaction ends, so two uploads can't both pass the one-boundary check
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM Farm f WHERE f.id = :id")
+    Optional<Farm> findByIdForUpdate(@Param("id") UUID id);
 
     List<Farm> findByFarmerIdOrderByCreatedAtDesc(UUID farmerId, Pageable pageable);
 
