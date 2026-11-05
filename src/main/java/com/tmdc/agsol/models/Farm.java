@@ -46,6 +46,10 @@ public class Farm {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** Concurrent edits conflict (409) instead of the later one silently winning */
+    @Version
+    private long version;
+
     @Column
     private Instant updatedAt;
 
@@ -53,5 +57,10 @@ public class Farm {
     public void prePersist() {
         createdAt = Instant.now();
         status = FarmStatus.ACTIVE;
+    }
+
+    @PreUpdate
+    public void preUpdate() {
+        updatedAt = Instant.now();
     }
 }

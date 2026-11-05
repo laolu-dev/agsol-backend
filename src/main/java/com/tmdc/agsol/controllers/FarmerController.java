@@ -1,5 +1,6 @@
 package com.tmdc.agsol.controllers;
 
+import com.tmdc.agsol.config.JwtProperties;
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.dtos.FarmerDTO;
 import com.tmdc.agsol.enums.ApiStatus;
@@ -31,6 +32,7 @@ public class FarmerController {
             "If an account exists for this email, a login code is on its way.";
 
     private final FarmerService farmerService;
+    private final JwtProperties jwtProperties;
 
     @Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
@@ -114,8 +116,8 @@ public class FarmerController {
                 .secure(true)
                 .sameSite("None") // or "Strict"
                 .path("/")
-                // TODO: Increase the duration to 7 days
-                .maxAge(Duration.ofHours(1))
+                // Same lifetime as the token inside it (JWT_EXPIRATION_HOURS)
+                .maxAge(Duration.ofHours(jwtProperties.getExpirationTime()))
                 .build();
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()

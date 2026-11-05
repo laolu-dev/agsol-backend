@@ -11,8 +11,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-public interface OtpRepository extends JpaRepository<OtpCode, String> {
+public interface OtpRepository extends JpaRepository<OtpCode, UUID> {
     List<OtpCode> findByEmail(String email);
 
     Optional<OtpCode> findFirstByEmailOrderByCreatedAtDesc(String email);

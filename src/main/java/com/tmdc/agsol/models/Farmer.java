@@ -50,6 +50,10 @@ public class Farmer {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** Concurrent edits conflict (409) instead of the later one silently winning */
+    @Version
+    private long version;
+
     private Instant lastLoginAt;
 
     private Instant emailVerifiedAt;

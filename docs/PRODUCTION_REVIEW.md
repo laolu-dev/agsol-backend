@@ -119,13 +119,31 @@ What landed differs from the first draft of this plan in two places:
 
 Still open: a unique index on `farm_boundary_file(farm_id)` as a second line of defence. It's safe for deployed code, but first check that neither database already has a farm with two boundaries.
 
-### Phase 6: correctness and security (P1)
+### Phase 6: correctness and security (P1) (done, `feat/phase6-correctness`)
 
-- C1 fix the repository ID types. C2 save `imageUrl`. C5 treat already-verified as success. C9 restrict `OTP_LENGTH` to 4–6 at startup. C11 catch all parse errors in the filter. C12 derive the cookie `maxAge` from `JwtProperties`. C13 `@PreUpdate`.
-- C3: let email failures reach a metric and an error log. Keep the response generic.
-- D1 hash OTPs (`V10`, deployed in two steps: write both forms, then drop plaintext). D2 require a custom header for cookie-authenticated writes until the same-site domain move. D3 scrub emails from logs.
-- B7: `@Version` on `Farm` and `Farmer` (`V10` adds `version BIGINT NOT NULL DEFAULT 0`).
-- Decide C10 (a reactivation path) with product.
+| Fixed | How |
+|-------|-----|
+| C1 repository ID types | `OtpRepository` and `VerificationTokenRepository` use `UUID` |
+| C2 `imageUrl` ignored | Saved on profile update; left out keeps it, blank removes it |
+| C5 scanned links show a failure | An already-verified email redirects with `status=true` |
+| C9 `OTP_LENGTH` > 6 breaks logins | Startup fails unless it is 4–6 |
+| C11 token without `uid` → 500 | `MalformedJwtException`, caught by the filter as a 401 |
+| C12 cookie and token lifetimes drift | Cookie `maxAge` comes from `JWT_EXPIRATION_HOURS` |
+| C13 `updatedAt` unset | `@PreUpdate` on `Farm` |
+| D1 plaintext login codes | `V9` adds `otp_code.code_hash`: an HMAC-SHA256 of email and code, keyed from the JWT secret. Codes still pending at deploy time are checked as plaintext until they expire |
+| B7 lost updates | `V9` adds `version` to `farm` and `farmer` (`@Version`); a stale write answers 409 |
+
+Not changed, with reasons:
+
+- **D2 cross-site requests:** no new code needed. Spring Security's CORS filter already refuses any request whose `Origin` isn't in `CORS_ALLOWED_ORIGINS`, including "simple" ones like a form post to `/logout`. `HardeningApiTests` now pins that down.
+- **C3 email failures:** they already log at ERROR with the request ID. A metric only helps once a metrics backend exists (Phase 3 decision).
+- **C10 reactivation:** still a product decision.
+
+**Rollout notes for `V9`.**
+- The migration works with the code that's already deployed.
+- While instances switch over, an old instance can't check a code issued by a new one. The user requests a new code.
+- Rotating `JWT_SECRET_KEY` now also invalidates pending login codes (5 minutes at most).
+- Once Phase 6 runs in both dev and prod, a later migration drops `otp_code.otp_code` and the plaintext fallback in `OtpService.matches`.
 
 ### Phase 7: performance and payload (P1)
 
