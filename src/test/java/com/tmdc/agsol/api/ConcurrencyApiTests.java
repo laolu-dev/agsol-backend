@@ -1,5 +1,6 @@
 package com.tmdc.agsol.api;
 
+import com.tmdc.agsol.services.CloudStorageService;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,9 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -173,7 +177,7 @@ class ConcurrencyApiTests extends ApiTestSupport {
         List<Integer> heldDuringStorage = new CopyOnWriteArrayList<>();
         when(storageService.upload(any(), anyString(), anyString()))
                 .thenAnswer(call -> heldDuringStorage.add(activeConnections()) ? "uploaded" : null);
-        doAnswer(call -> heldDuringStorage.add(activeConnections())).when(storageService).delete(anyString());
+        doAnswer(call -> heldDuringStorage.add(activeConnections())).when(storageService).deleteAll(anyList());
 
         MvcResult uploaded = mvc.perform(multipart("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries", farm, ada.id())
                         .file(new MockMultipartFile("file", "field.geojson", "application/geo+json", GEOJSON))
@@ -222,9 +226,9 @@ class ConcurrencyApiTests extends ApiTestSupport {
 
         // Both confirms have checked the file before either records it
         CyclicBarrier bothChecking = new CyclicBarrier(2);
-        when(storageService.download(path)).thenAnswer(call -> {
+        when(storageService.readRange(eq(path), anyLong(), anyInt())).thenAnswer(call -> {
             bothChecking.await(10, TimeUnit.SECONDS);
-            return GEOJSON;
+            return new CloudStorageService.FilePart(GEOJSON, GEOJSON.length);
         });
 
         List<Integer> statuses = inParallel(2, () -> mvc.perform(

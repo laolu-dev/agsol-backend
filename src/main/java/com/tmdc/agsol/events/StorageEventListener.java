@@ -20,12 +20,13 @@ public class StorageEventListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onStoredFilesDeleted(StoredFilesDeleted event) {
-        for (String path : event.storagePaths()) {
-            try {
-                storageService.delete(path);
-            } catch (RuntimeException e) {
-                log.error("Could not delete stored file {}; it is now orphaned", path, e);
-            }
+        if (event.storagePaths().isEmpty()) {
+            return;
+        }
+        try {
+            storageService.deleteAll(event.storagePaths());
+        } catch (RuntimeException e) {
+            log.error("Could not delete stored files {}; they are now orphaned", event.storagePaths(), e);
         }
     }
 }

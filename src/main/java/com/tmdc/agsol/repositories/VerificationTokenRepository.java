@@ -32,5 +32,6 @@ public interface VerificationTokenRepository extends JpaRepository<VerificationT
 
     @Modifying
     @Transactional
-    void deleteByExpiredAtBefore(Instant expiredAt);
+    @Query("DELETE FROM VerificationToken v WHERE v.expiredAt < :cutoff")
+    void deleteByExpiredAtBefore(@Param("cutoff") Instant cutoff);
 }

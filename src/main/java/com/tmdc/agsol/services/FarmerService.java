@@ -10,8 +10,9 @@ import com.tmdc.agsol.events.VerificationEmailRequested;
 import com.tmdc.agsol.exception.NotFoundException;
 import com.tmdc.agsol.exception.ResourceAlreadyExistsException;
 import com.tmdc.agsol.exception.ValidationException;
-import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
+import com.tmdc.agsol.repositories.FarmBoundaryRepository;
+import com.tmdc.agsol.repositories.FarmRepository;
 import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.requests.*;
 import com.tmdc.agsol.responses.LoginResponse;
@@ -44,6 +45,8 @@ public class FarmerService {
     private final ApplicationEventPublisher eventPublisher;
     private final VerificationTokenService verificationTokenService;
     private final FarmerRepository repository;
+    private final FarmRepository farmRepository;
+    private final FarmBoundaryRepository boundaryRepository;
     private final AppHelper helper;
     private final TransactionTemplate transaction;
 
@@ -163,7 +166,7 @@ public class FarmerService {
 
     // Verify Login OTP. A wrong code must not roll back, so that the guess stays counted.
     @Transactional(noRollbackFor = ValidationException.class)
-    public LoginResponse verifyOtpCode(VerifyLoginOtpRequest request) {
+    public LoginResponse verifyOtpCode(VerifyLoginOtpRequest request, boolean includeFarms) {
         Farmer user = repository.findByEmail(request.email())
                 .filter(farmer -> farmer.isEmailVerified() && farmer.isAccountEnabled())
                 .orElseThrow(() -> new ValidationException(OtpService.INVALID_CODE));
@@ -181,7 +184,7 @@ public class FarmerService {
 
         return new LoginResponse(
                 jwtToken,
-                helper.mapToFarmerDTO(user)
+                helper.mapToFarmerDTO(user, includeFarms)
         );
     }
 
@@ -196,16 +199,16 @@ public class FarmerService {
 
     // Get User Profile
     @Transactional(readOnly = true)
-    public FarmerDTO getUserProfile(UUID id) {
+    public FarmerDTO getUserProfile(UUID id, boolean includeFarms) {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        return helper.mapToFarmerDTO(user);
+        return helper.mapToFarmerDTO(user, includeFarms);
     }
 
     //  Update User
     @Transactional
-    public FarmerDTO updateUserProfile(UUID id, UpdateFarmerRequest request) {
+    public FarmerDTO updateUserProfile(UUID id, UpdateFarmerRequest request, boolean includeFarms) {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
@@ -217,7 +220,7 @@ public class FarmerService {
         }
 
         log.info("Profile updated for user: {}", LogMasking.email(user.getEmail()));
-        return helper.mapToFarmerDTO(repository.save(user));
+        return helper.mapToFarmerDTO(repository.save(user), includeFarms);
     }
 
 
@@ -236,18 +239,17 @@ public class FarmerService {
     //  Delete Account, then its stored files once the delete has committed
     public void deleteAccount(UUID id) {
         List<String> storedFiles = transaction.execute(status -> {
-            Farmer user = repository.findById(id)
+            // Locked, so no farm can be added to the account while it is deleted
+            Farmer user = repository.findByIdForUpdate(id)
                     .orElseThrow(() -> new NotFoundException("User not found"));
 
-            List<String> paths = user.getFarms().stream()
-                    .flatMap(farm -> farm.getFiles().stream())
-                    .map(FarmBoundaryFile::getFilePath)
-                    .toList();
-
-            // verification_tokens references farmer without ON DELETE CASCADE
+            // A few statements, children first, rather than loading every farm and file
+            List<String> paths = boundaryRepository.findFilePathsByFarmerId(id);
+            boundaryRepository.deleteAllByFarmerId(id);
+            farmRepository.deleteAllByFarmerId(id);
             verificationTokenService.deleteTokensFor(user);
             otpService.deleteCodesFor(user.getEmail());
-            repository.delete(user);
+            repository.deleteFarmerById(id);
 
             log.warn("Account deleted: {}", LogMasking.email(user.getEmail()));
             return paths;

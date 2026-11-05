@@ -107,9 +107,17 @@ public class FarmerController {
         return ResponseEntity.ok(response);
     }
 
+    /**
+     * includeFarms=false leaves out the farmer's farms and their files, which login and profile
+     * screens rarely need and which cost several queries to load. Defaults to true so existing
+     * clients keep the old response; the farms list endpoint pages them instead.
+     */
     @PostMapping("/login/otp/verify")
-    public ResponseEntity<ApiResponse<FarmerDTO>> verifyLoginOTP(@Valid @RequestBody VerifyLoginOtpRequest request) {
-        LoginResponse responseData = farmerService.verifyOtpCode(request);
+    public ResponseEntity<ApiResponse<FarmerDTO>> verifyLoginOTP(
+            @Valid @RequestBody VerifyLoginOtpRequest request,
+            @RequestParam(defaultValue = "true") boolean includeFarms
+    ) {
+        LoginResponse responseData = farmerService.verifyOtpCode(request, includeFarms);
 
         ResponseCookie cookie = ResponseCookie.from("ACCESS_TOKEN", responseData.jwtToken())
                 .httpOnly(true)
@@ -156,10 +164,11 @@ public class FarmerController {
     @GetMapping("/profile/{id}")
     public ResponseEntity<ApiResponse<FarmerDTO>> getUserProfile(
             @AuthenticationPrincipal AuthenticatedFarmer farmer,
-            @PathVariable UUID id
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "true") boolean includeFarms
     ) {
         farmer.requireSelf(id);
-        FarmerDTO user = farmerService.getUserProfile(id);
+        FarmerDTO user = farmerService.getUserProfile(id, includeFarms);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)
@@ -174,10 +183,11 @@ public class FarmerController {
     public ResponseEntity<ApiResponse<FarmerDTO>> updateUser(
             @AuthenticationPrincipal AuthenticatedFarmer farmer,
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateFarmerRequest request
+            @Valid @RequestBody UpdateFarmerRequest request,
+            @RequestParam(defaultValue = "true") boolean includeFarms
     ) {
         farmer.requireSelf(id);
-        FarmerDTO user = farmerService.updateUserProfile(id, request);
+        FarmerDTO user = farmerService.updateUserProfile(id, request, includeFarms);
 
         ApiResponse<FarmerDTO> response = ApiResponse.<FarmerDTO>builder()
                 .status(ApiStatus.SUCCESS)

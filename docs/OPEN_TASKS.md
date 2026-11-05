@@ -35,7 +35,7 @@ Prod still runs the old code on Railway (`agsol-backend.up.railway.app`). Its da
 
 ### Release
 - [ ] Open a PR from `dev` into `main` and merge it once `test` passes.
-- [ ] Watch the `deploy` job: Flyway should apply V5–V8, then Vercel should deploy.
+- [ ] Watch the `deploy` job: Flyway should apply V5–V9, then Vercel should deploy.
 
 ### After the release
 - [ ] Smoke-test prod:
@@ -192,3 +192,6 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
 - [ ] **Phase 6 follow-ups:**
   - Once Phase 6 is live in **both** dev and prod, add a migration dropping `otp_code.otp_code`, and remove the plaintext fallback in `OtpService.matches`.
   - Decide whether a deactivated account can come back, and how. Today it can't: login ignores it.
+- [x] **Phase 7, performance** (`feat/phase7-performance`): one token parse and one narrow query per authenticated request, `?includeFarms=false` on login and profile, bulk deletes in the database and storage, and upload checks that read at most a few 64 KB ranges instead of the whole file. Details in `PRODUCTION_REVIEW.md`.
+- [ ] **Phase 7 follow-ups that need the frontend:**
+  - Send `?includeFarms=false` on login verify and the profile calls, and load farms from `/api/v1/farms/farmer/{id}?page=0&size=20`. Then default `includeFarms` to `false`, and lists to one page wrapped in a page envelope.

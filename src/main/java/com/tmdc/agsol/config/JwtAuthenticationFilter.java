@@ -2,10 +2,11 @@ package com.tmdc.agsol.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tmdc.agsol.exception.JwtAuthenticationException;
-import com.tmdc.agsol.models.Farmer;
+import com.tmdc.agsol.repositories.FarmerAuthState;
 import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.responses.AuthenticatedFarmer;
 import com.tmdc.agsol.services.JwtService;
+import com.tmdc.agsol.services.JwtService.AccessToken;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -27,7 +28,6 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -75,28 +75,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
-            if (!jwtService.isTokenValid(token)) {
-                throw new JwtAuthenticationException("Invalid token");
-            }
+            AccessToken accessToken = jwtService.parseAccessToken(token);
 
-            UUID userId = jwtService.extractUserId(token);
-            String email = jwtService.extractEmail(token);
-
-            Farmer user = farmerRepository.findById(userId)
+            // Only the columns checked here, not the whole farmer
+            FarmerAuthState user = farmerRepository.findAuthStateById(accessToken.userId())
                     .orElseThrow(() -> new JwtAuthenticationException("User not found"));
 
-            if (!user.isEmailVerified() || !user.isAccountEnabled()) {
+            if (!user.emailVerified() || !user.accountEnabled()) {
                 throw new JwtAuthenticationException("Account inactive");
             }
 
-            if (user.getTokensValidAfter() != null
-                    && jwtService.extractIssuedAt(token).isBefore(user.getTokensValidAfter())) {
+            if (user.tokensValidAfter() != null && accessToken.issuedAt().isBefore(user.tokensValidAfter())) {
                 throw new JwtAuthenticationException("Session has ended. Please log in again.");
             }
 
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
-                            new AuthenticatedFarmer(userId, email, user.getStatus()),
+                            new AuthenticatedFarmer(accessToken.userId(), accessToken.email(), user.status()),
                             null,
                             Collections.emptyList()
                     );
@@ -108,10 +103,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
 
-        } catch (JwtAuthenticationException | JwtException | IllegalArgumentException ex) {
-            // JwtException and IllegalArgumentException: signed by us, but with missing or malformed claims
+        } catch (JwtAuthenticationException ex) {
             log.warn("JWT authentication failed: {}", ex.getMessage());
             writeError(request, response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized", ex.getMessage());
+        } catch (JwtException | IllegalArgumentException ex) {
+            // Expired, forged, malformed, or signed by us but missing claims
+            log.warn("JWT authentication failed: {}", ex.getMessage());
+            writeError(request, response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized", "Invalid token");
         }
     }
 

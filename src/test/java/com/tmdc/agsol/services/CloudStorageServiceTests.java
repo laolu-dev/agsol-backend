@@ -11,12 +11,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -70,6 +73,64 @@ class CloudStorageServiceTests {
         server.reset();
         server.expect(requestTo(OBJECT)).andRespond(withStatus(HttpStatus.NOT_FOUND));
         assertThatThrownBy(() -> storage.download("farm-boundaries/f/a.geojson")).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void rangedReadReturnsThePartAndTheFileSize() {
+        server.expect(requestTo(OBJECT)).andExpect(method(HttpMethod.GET))
+                .andExpect(header("Range", "bytes=0-3"))
+                .andRespond(withStatus(HttpStatus.PARTIAL_CONTENT)
+                        .header("Content-Range", "bytes 0-3/1000")
+                        .body("abcd"));
+
+        CloudStorageService.FilePart part = storage.readRange("farm-boundaries/f/a.geojson", 0, 4);
+        assertThat(part.bytes()).isEqualTo("abcd".getBytes());
+        assertThat(part.fileSize()).isEqualTo(1000);
+    }
+
+    @Test
+    void rangedReadCopesWithStorageSendingTheWholeFile() {
+        server.expect(requestTo(OBJECT)).andRespond(withSuccess("abcdef", MediaType.APPLICATION_OCTET_STREAM));
+
+        CloudStorageService.FilePart part = storage.readRange("farm-boundaries/f/a.geojson", 2, 3);
+        assertThat(part.bytes()).isEqualTo("cde".getBytes());
+        assertThat(part.fileSize()).isEqualTo(6);
+    }
+
+    @Test
+    void rangedReadOfAnEmptyOrMissingFile() {
+        server.expect(requestTo(OBJECT)).andRespond(withStatus(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE));
+        assertThat(storage.readRange("farm-boundaries/f/a.geojson", 0, 4).fileSize()).isZero();
+
+        server.reset();
+        server.expect(requestTo(OBJECT)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> storage.readRange("farm-boundaries/f/a.geojson", 0, 4))
+                .isInstanceOf(NotFoundException.class);
+
+        server.reset();
+        server.expect(requestTo(OBJECT)).andRespond(withStatus(HttpStatus.PARTIAL_CONTENT).body("ab"));
+        assertThatThrownBy(() -> storage.readRange("farm-boundaries/f/a.geojson", 0, 4))
+                .isInstanceOf(CloudStorageException.class);
+    }
+
+    @Test
+    void manyFilesAreDeletedInBatchesOfAThousand() {
+        List<String> paths = IntStream.range(0, 1500).mapToObj(i -> "farm-boundaries/f/" + i + ".kml").toList();
+        server.expect(requestTo("https://project.supabase.co/storage/v1/object/geo_files"))
+                .andExpect(method(HttpMethod.DELETE))
+                .andExpect(jsonPath("$.prefixes.length()").value(1000))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://project.supabase.co/storage/v1/object/geo_files"))
+                .andExpect(jsonPath("$.prefixes.length()").value(500))
+                .andExpect(jsonPath("$.prefixes[0]").value("farm-boundaries/f/1000.kml"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        storage.deleteAll(paths);
+        server.verify();
+
+        server.reset();
+        server.expect(requestTo("https://project.supabase.co/storage/v1/object/geo_files")).andRespond(withServerError());
+        assertThatThrownBy(() -> storage.deleteAll(List.of("x.kml"))).isInstanceOf(CloudStorageException.class);
     }
 
     @Test

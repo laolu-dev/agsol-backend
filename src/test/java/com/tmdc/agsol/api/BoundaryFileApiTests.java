@@ -114,7 +114,7 @@ class BoundaryFileApiTests extends ApiTestSupport {
         mvc.perform(delete("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/{fileId}", farm, ada.id(), fileId)
                         .header("Authorization", ada.bearer()))
                 .andExpect(status().isOk());
-        verify(storageService).delete(key.getValue());
+        verify(storageService).deleteAll(java.util.List.of(key.getValue()));
 
         upload("b.geojson", GEOJSON);
         ArgumentCaptor<String> secondKey = ArgumentCaptor.forClass(String.class);
@@ -123,7 +123,7 @@ class BoundaryFileApiTests extends ApiTestSupport {
         mvc.perform(delete("/api/v1/farms/{id}/farmer/{farmerId}", farm, ada.id())
                         .header("Authorization", ada.bearer()))
                 .andExpect(status().isOk());
-        verify(storageService).delete(secondKey.getValue());
+        verify(storageService).deleteAll(java.util.List.of(secondKey.getValue()));
     }
 
     @Test
@@ -151,7 +151,8 @@ class BoundaryFileApiTests extends ApiTestSupport {
                 .andExpect(status().isBadRequest());
 
         // Nothing uploaded yet
-        when(storageService.download(path)).thenThrow(new NotFoundException("missing"));
+        when(storageService.readRange(eq(path), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenThrow(new NotFoundException("missing"));
         mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm", farm, ada.id())
                         .header("Authorization", ada.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -160,7 +161,7 @@ class BoundaryFileApiTests extends ApiTestSupport {
 
         // Uploaded content that isn't GeoJSON is rejected and removed
         org.mockito.Mockito.reset(storageService);
-        when(storageService.download(path)).thenReturn("not json".getBytes());
+        storeFile(path, "not json".getBytes());
         mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm", farm, ada.id())
                         .header("Authorization", ada.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -169,7 +170,7 @@ class BoundaryFileApiTests extends ApiTestSupport {
         verify(storageService).delete(path);
 
         // A valid upload is recorded, and can be downloaded through a signed URL
-        when(storageService.download(path)).thenReturn(GEOJSON);
+        storeFile(path, GEOJSON);
         MvcResult confirmed = mvc.perform(post("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries/confirm",
                         farm, ada.id())
                         .header("Authorization", ada.bearer())

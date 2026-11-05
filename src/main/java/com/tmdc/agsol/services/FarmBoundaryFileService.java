@@ -1,7 +1,5 @@
 package com.tmdc.agsol.services;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tmdc.agsol.config.AppHelper;
 import com.tmdc.agsol.dtos.FarmBoundaryFileDTO;
 import com.tmdc.agsol.events.StoredFilesDeleted;
@@ -19,16 +17,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * Storage calls (uploads, downloads, signing) run outside any database transaction: they
@@ -50,8 +45,6 @@ public class FarmBoundaryFileService {
             // shapefiles are only accepted zipped, since a .shp needs its .shx and .dbf
             "zip", "application/zip"
     );
-
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final FarmBoundaryRepository repository;
     private final FarmRepository farmRepository;
@@ -97,7 +90,8 @@ public class FarmBoundaryFileService {
         String originalFilename = file.getOriginalFilename();
         String extension = validateFileName(originalFilename);
         byte[] content = file.getBytes();
-        validateContent(extension, content);
+        validateContent(extension, Arrays.copyOf(content, Math.min(content.length, BoundaryFileContent.SAMPLE_BYTES)),
+                content.length, (from, length) -> Arrays.copyOfRange(content, (int) from, (int) from + length));
 
         String storagePath = generateStoragePath(farmId, originalFilename);
         storageService.upload(content, storagePath, CONTENT_TYPES.get(extension));
@@ -135,22 +129,27 @@ public class FarmBoundaryFileService {
             throw new ValidationException("Invalid upload path");
         }
 
-        byte[] content;
+        // Reads the start of the file (and the end, for zips), never the whole upload
+        CloudStorageService.FilePart head;
         try {
-            content = storageService.download(storagePath);
+            head = storageService.readRange(storagePath, 0, BoundaryFileContent.SAMPLE_BYTES);
         } catch (NotFoundException e) {
             throw new ValidationException("No uploaded file found. Upload the file before confirming.");
         }
 
         try {
-            validateSize(content.length);
-            validateContent(extension, content);
+            if (head.fileSize() == 0) {
+                throw new ValidationException("File cannot be empty");
+            }
+            validateSize(head.fileSize());
+            validateContent(extension, head.bytes(), head.fileSize(),
+                    (from, length) -> storageService.readRange(storagePath, from, length).bytes());
         } catch (ValidationException e) {
             storageService.delete(storagePath);
             throw e;
         }
 
-        return saveBoundary(farmId, farmerId, storagePath, fileName, extension, content.length);
+        return saveBoundary(farmId, farmerId, storagePath, fileName, extension, head.fileSize());
     }
 
     public String createDownloadUrl(UUID farmId, UUID fileId, UUID farmerId) {
@@ -256,44 +255,9 @@ public class FarmBoundaryFileService {
         return extension;
     }
 
-    private void validateContent(String extension, byte[] content) {
-        boolean valid = switch (extension) {
-            case "geojson", "json" -> isGeoJson(content);
-            case "kml" -> isKml(content);
-            case "zip" -> isZippedShapefile(content);
-            default -> false;
-        };
-
-        if (!valid) {
+    private static void validateContent(String extension, byte[] head, long size, BoundaryFileContent.Ranges ranges) {
+        if (!BoundaryFileContent.matches(extension, head, size, ranges)) {
             throw new ValidationException("The file's contents don't match its ." + extension + " extension");
-        }
-    }
-
-    private static boolean isGeoJson(byte[] content) {
-        try {
-            JsonNode root = OBJECT_MAPPER.readTree(content);
-            return root != null && root.isObject() && root.path("type").isTextual();
-        } catch (IOException e) {
-            return false;
-        }
-    }
-
-    private static boolean isKml(byte[] content) {
-        String start = new String(content, 0, Math.min(content.length, 2048), StandardCharsets.UTF_8);
-        return start.toLowerCase(Locale.ROOT).contains("<kml");
-    }
-
-    private static boolean isZippedShapefile(byte[] content) {
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content))) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.getName().toLowerCase(Locale.ROOT).endsWith(".shp")) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (IOException e) {
-            return false;
         }
     }
 

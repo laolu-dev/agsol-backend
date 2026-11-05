@@ -47,6 +47,11 @@ public class AppHelper {
     }
 
     public FarmerDTO mapToFarmerDTO(Farmer farmer) {
+        return mapToFarmerDTO(farmer, true);
+    }
+
+    // Without farms, the farmer's farms and files are never loaded
+    public FarmerDTO mapToFarmerDTO(Farmer farmer, boolean includeFarms) {
         return new FarmerDTO(
                 farmer.getId(),
                 farmer.getStatus(),
@@ -57,10 +62,9 @@ public class AppHelper {
                 farmer.isAccountEnabled(),
                 farmer.getImageUrl(),
                 farmer.getCreatedAt(),
-                farmer.getFarms()
-                        .stream()
-                        .map(this::mapToFarmDTO)
-                        .toList()
+                includeFarms
+                        ? farmer.getFarms().stream().map(this::mapToFarmDTO).toList()
+                        : null
         );
     }
 

@@ -101,4 +101,27 @@ class AccountApiTests extends ApiTestSupport {
         mvc.perform(get("/api/v1/nothing-here").header("Authorization", ada.bearer()))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void deletingAnAccountRemovesItsFarmsFilesAndStoredFiles() throws Exception {
+        Session ada = registerAndLogin("ada@example.com");
+        java.util.UUID farm = createFarm(ada, "North field");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/v1/farms/{farmId}/farmer/{farmerId}/boundaries", farm, ada.id())
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "f.geojson", "application/json",
+                                "{\"type\":\"FeatureCollection\",\"features\":[]}".getBytes()))
+                        .header("Authorization", ada.bearer()))
+                .andExpect(status().isCreated());
+        createFarm(ada, "South field");
+        String storedPath = jdbc().queryForObject("SELECT file_path FROM farm_boundary_file", String.class);
+
+        mvc.perform(delete("/api/v1/auth/profile/{id}", ada.id()).header("Authorization", ada.bearer()))
+                .andExpect(status().isOk());
+
+        for (String table : java.util.List.of("farmer", "farm", "farm_boundary_file", "verification_tokens", "otp_code")) {
+            org.assertj.core.api.Assertions.assertThat(
+                    jdbc().queryForObject("SELECT count(*) FROM " + table, Integer.class)).as(table).isZero();
+        }
+        verify(storageService).deleteAll(java.util.List.of(storedPath));
+    }
 }

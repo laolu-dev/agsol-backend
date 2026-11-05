@@ -13,11 +13,15 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
 @Service
 public class CloudStorageService {
+    private static final int MAX_PATHS_PER_DELETE = 1000;
+
     private final RestTemplate restTemplateBuilder;
 
     @Value("${storage.service.url}")
@@ -111,6 +115,53 @@ public class CloudStorageService {
         }
     }
 
+    /** Part of a stored file, and the whole file's size. */
+    public record FilePart(byte[] bytes, long fileSize) {
+    }
+
+    /**
+     * Reads length bytes of a stored file from the given offset, with an HTTP Range request,
+     * so a file can be checked without downloading all of it.
+     */
+    public FilePart readRange(String path, long from, int length) {
+        String url = String.format("%s/storage/v1/object/%s/%s", supabaseUrl, bucket, path);
+
+        HttpHeaders headers = createHeaders();
+        headers.set(HttpHeaders.RANGE, "bytes=" + from + "-" + (from + length - 1));
+
+        try {
+            ResponseEntity<byte[]> response = restTemplateBuilder.exchange(
+                    url, HttpMethod.GET, new HttpEntity<>(headers), byte[].class);
+            byte[] body = response.getBody() == null ? new byte[0] : response.getBody();
+
+            if (response.getStatusCode().value() == HttpStatus.PARTIAL_CONTENT.value()) {
+                // Content-Range: bytes <first>-<last>/<size>
+                String contentRange = response.getHeaders().getFirst(HttpHeaders.CONTENT_RANGE);
+                if (contentRange == null || !contentRange.matches("bytes \\d+-\\d+/\\d+")) {
+                    throw new CloudStorageException("Storage sent an unusable Content-Range: " + contentRange);
+                }
+                return new FilePart(body, Long.parseLong(contentRange.substring(contentRange.lastIndexOf('/') + 1)));
+            }
+
+            // Storage ignored the range and sent the whole file
+            int start = (int) Math.min(from, body.length);
+            int end = (int) Math.min(from + length, body.length);
+            return new FilePart(Arrays.copyOfRange(body, start, end), body.length);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new NotFoundException("File not found: " + path);
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().value() == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value()) {
+                // Only an empty file has no byte 0
+                return new FilePart(new byte[0], 0);
+            }
+            log.error("HTTP error during ranged read: {} - {}", e.getStatusCode(), e.getResponseBodyAsString());
+            throw new CloudStorageException("Failed to read file: " + e.getMessage());
+        } catch (HttpServerErrorException e) {
+            log.error("HTTP error during ranged read: {} - {}", e.getStatusCode(), e.getResponseBodyAsString());
+            throw new CloudStorageException("Failed to read file: " + e.getMessage());
+        }
+    }
+
     /**
      * Delete file from storage
      */
@@ -146,6 +197,29 @@ public class CloudStorageService {
         }
     }
 
+
+    /**
+     * Deletes many files with one request per 1000 paths (Supabase's limit), instead of one
+     * request per file. Paths that don't exist are skipped by storage, not reported.
+     */
+    public void deleteAll(List<String> paths) {
+        String url = String.format("%s/storage/v1/object/%s", supabaseUrl, bucket);
+
+        for (int from = 0; from < paths.size(); from += MAX_PATHS_PER_DELETE) {
+            List<String> batch = paths.subList(from, Math.min(from + MAX_PATHS_PER_DELETE, paths.size()));
+            HttpHeaders headers = createHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+
+            try {
+                restTemplateBuilder.exchange(url, HttpMethod.DELETE,
+                        new HttpEntity<>(Map.of("prefixes", batch), headers), Void.class);
+                log.info("Deleted {} stored files", batch.size());
+            } catch (HttpClientErrorException | HttpServerErrorException e) {
+                log.error("HTTP error during bulk delete: {} - {}", e.getStatusCode(), e.getResponseBodyAsString());
+                throw new CloudStorageException("Failed to delete files: " + e.getMessage());
+            }
+        }
+    }
 
     /**
      * A URL the browser can PUT the file to directly, so large files never pass through

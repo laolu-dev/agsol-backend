@@ -16,13 +16,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -59,6 +63,21 @@ abstract class ApiTestSupport {
     @BeforeEach
     void cleanDatabase() {
         jdbc.execute("TRUNCATE farm_boundary_file, farm, verification_tokens, otp_code, farmer CASCADE");
+    }
+
+    /** Makes the mocked storage serve this content for ranged reads of the path. */
+    protected void storeFile(String path, byte[] content) {
+        when(storageService.readRange(eq(path), anyLong(), anyInt())).thenAnswer(call -> {
+            long from = call.getArgument(1);
+            int length = call.getArgument(2);
+            int start = (int) Math.min(from, content.length);
+            int end = (int) Math.min(from + length, content.length);
+            return new CloudStorageService.FilePart(Arrays.copyOfRange(content, start, end), content.length);
+        });
+    }
+
+    protected JdbcTemplate jdbc() {
+        return jdbc;
     }
 
     protected String body(Object value) throws Exception {
