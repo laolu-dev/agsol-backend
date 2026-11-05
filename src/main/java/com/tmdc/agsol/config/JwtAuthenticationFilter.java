@@ -6,6 +6,7 @@ import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.repositories.FarmerRepository;
 import com.tmdc.agsol.responses.AuthenticatedFarmer;
 import com.tmdc.agsol.services.JwtService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -107,7 +108,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
 
-        } catch (JwtAuthenticationException ex) {
+        } catch (JwtAuthenticationException | JwtException | IllegalArgumentException ex) {
+            // JwtException and IllegalArgumentException: signed by us, but with missing or malformed claims
             log.warn("JWT authentication failed: {}", ex.getMessage());
             writeError(request, response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized", ex.getMessage());
         }

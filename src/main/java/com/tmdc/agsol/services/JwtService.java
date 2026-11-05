@@ -75,6 +75,9 @@ public class JwtService {
 
     public UUID extractUserId(String token) {
         String id = extractClaim(token, claims -> claims.get("uid", String.class));
+        if (id == null) {
+            throw new MalformedJwtException("Token has no uid claim");
+        }
         return UUID.fromString(id);
     }
 

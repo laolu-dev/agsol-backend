@@ -25,8 +25,13 @@ public class OtpCode {
     @Column(nullable = false)
     private String email;
 
-    @Column(nullable = false, length = 6)
+    /** Plaintext; only rows issued before codes were hashed have it. Dropped in a later migration. */
+    @Column(length = 6)
     private String otpCode;
+
+    /** HMAC of the email and code (OtpService.hash) */
+    @Column(length = 64)
+    private String codeHash;
 
     @Column(nullable = false)
     private int attempts;

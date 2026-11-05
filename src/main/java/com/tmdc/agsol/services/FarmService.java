@@ -23,7 +23,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -86,9 +85,9 @@ public class FarmService {
 
         farm.setFarmName(request.farmName());
         farm.setFarmLocation(request.farmLocation());
-        farm.setUpdatedAt(Instant.now());
 
-        farmRepository.save(farm);
+        // Flush now so @PreUpdate sets updatedAt before the response is built
+        farmRepository.saveAndFlush(farm);
         log.info("Farm '{}' updated by farmer: {}", farm.getFarmName(), farmerId);
 
         return helper.mapToFarmDTO(farm);

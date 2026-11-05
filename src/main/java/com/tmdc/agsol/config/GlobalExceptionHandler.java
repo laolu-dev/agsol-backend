@@ -6,6 +6,7 @@ import com.tmdc.agsol.exception.ApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -41,6 +42,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handleConflict(DataIntegrityViolationException ex) {
         log.warn("Request conflicts with existing data: {}", ex.getMostSpecificCause().getMessage());
         return error(HttpStatus.CONFLICT, "This conflicts with existing data. Please refresh and try again.");
+    }
+
+    // Someone else changed the same farm or account between this request's read and write
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Object>> handleStaleUpdate(ObjectOptimisticLockingFailureException ex) {
+        log.warn("Concurrent update to {}", ex.getPersistentClassName());
+        return error(HttpStatus.CONFLICT, "This was changed by another request. Please refresh and try again.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

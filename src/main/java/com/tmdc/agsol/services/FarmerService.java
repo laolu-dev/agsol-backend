@@ -107,9 +107,11 @@ public class FarmerService {
         // Validate token and get farmer in one call
         Farmer user = verificationTokenService.getFarmerFromToken(token);
 
+        // Mail scanners often open the link before the user does; the user's own click
+        // should still land on a success page
         if (user.isEmailVerified()) {
-            log.warn("Duplicate email verification attempt for: {}", LogMasking.email(user.getEmail()));
-            throw new ValidationException("Email already verified");
+            log.info("Email already verified for: {}", LogMasking.email(user.getEmail()));
+            return;
         }
 
         // Mark token as used.
@@ -207,14 +209,12 @@ public class FarmerService {
         Farmer user = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        // Update fields
-        if (request.firstName() != null) {
-            user.setFirstName(request.firstName());
+        user.setFirstName(request.firstName());
+        user.setLastName(request.lastName());
+        // Optional: leaving it out keeps the current image, and a blank value removes it
+        if (request.imageUrl() != null) {
+            user.setImageUrl(request.imageUrl().isBlank() ? null : request.imageUrl().trim());
         }
-        if (request.lastName() != null) {
-            user.setLastName(request.lastName());
-        }
-        // Add other fields as needed
 
         log.info("Profile updated for user: {}", LogMasking.email(user.getEmail()));
         return helper.mapToFarmerDTO(repository.save(user));
