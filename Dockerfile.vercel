@@ -2,9 +2,9 @@
 # Vercel builds and runs this image on Fluid compute (see vercel.json).
 # Also works locally: docker build -f Dockerfile.vercel -t agsol-backend .
 #
-# Instances start on demand, so the image is tuned for startup time: a class data
-# sharing (CDS) archive built at image build time, and JIT/GC flags that favour a
-# fast start over peak throughput.
+# Instances start on demand, so the image is tuned for startup time: Spring AOT (bean
+# definitions computed at build time, see pom.xml), a class data sharing (CDS) archive
+# built at image build time, and JIT/GC flags that favour a fast start over peak throughput.
 
 # ---------- Build stage ----------
 # Same Maven version as .mvn/wrapper/maven-wrapper.properties
@@ -35,18 +35,19 @@ COPY --from=build /workspace/extracted/application/ ./
 
 # TieredStopAtLevel=1: compile with C1 only, which starts much faster; this small API
 # never runs long enough on one instance to benefit from C2's peak performance.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -XX:+UseSerialGC"
 
 # CDS training run: start the application context, then exit and archive the classes it
-# loaded. Deployed profiles open no database connection while starting (Flyway is off and
-# Hibernate skips JDBC metadata), so placeholder settings are enough here.
+# loaded. Deployed profiles need no database while starting (Flyway is off and Hibernate
+# skips JDBC metadata), so placeholder settings are enough here; the background database
+# warm-up just fails to connect.
 RUN SPRING_PROFILES_ACTIVE=prod \
     DATABASE_URL=jdbc:postgresql://localhost:5432/cds DATABASE_USERNAME=cds DATABASE_PASSWORD=cds \
     SUPABASE_STORAGE_URL=http://localhost SUPABASE_SERVICE_KEY=cds SUPABASE_STORAGE_BUCKET=cds \
     JWT_SECRET_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= CRON_SECRET=cds SENDGRID_API_KEY=cds \
     EMAIL_FROM=cds@example.com EMAIL_REPLY_TO=cds@example.com \
     FRONTEND_BASE_URL=http://localhost BACKEND_BASE_URL=http://localhost CORS_ALLOWED_ORIGINS=http://localhost \
-    java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar
+    java -Dspring.aot.enabled=true -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar
 
 USER app
 
@@ -56,4 +57,5 @@ ENV SPRING_PROFILES_ACTIVE=prod \
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-XX:SharedArchiveFile=app.jsa", "-jar", "app.jar"]
+# The training run and this must use the same flags, or the CDS archive is rejected
+ENTRYPOINT ["java", "-Dspring.aot.enabled=true", "-XX:SharedArchiveFile=app.jsa", "-jar", "app.jar"]

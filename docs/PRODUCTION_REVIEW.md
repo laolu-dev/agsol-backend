@@ -165,13 +165,34 @@ Not done here, with reasons:
 - **E8:** the API already uses the JDK `HttpClient`, which Spring Boot picks when no other client is on the classpath.
 - **Caffeine cache for the auth check:** not added. The check is now one narrow query, and a cache would delay logouts by the cache's lifetime.
 
-### Phase 8: cold start and footprint
+### Phase 8: cold start and footprint (done, `feat/phase8-startup`)
 
-- F1 remove unused starters. F3 JVM flags. F5 Hikari and Hibernate batching.
-- F2 CDS training run in `Dockerfile.vercel` (+ Spring AOT). Measure cold start before and after on dev (`time curl /actuator/health` after 6 minutes idle).
-- F4 virtual threads, only after Phase 5 lands.
-- F6 native-image spike on a branch. Adopt it if the cold-start gain justifies the longer build.
+| Fixed | How |
+|-------|-----|
+| F1 unused starters | Already gone: no `starter-mail` or `thymeleaf-extras-springsecurity6` in `pom.xml`. `devtools` stays for local use; it isn't packaged |
+| F2 CDS (+ AOT) | CDS landed in #10. Spring AOT now runs at build time (`process-aot`, with the `prod` profile), and the image starts with `-Dspring.aot.enabled=true`, in both the CDS training run and the entrypoint |
+| F3 JVM flags | Landed in #10. The leftover `-Djava.security.egd` is removed |
+| F4 virtual threads | `spring.threads.virtual.enabled=true`: requests run on virtual threads, so waiting on SendGrid, storage or the pool doesn't hold a platform thread |
+| F5 Hikari and batching | `minimum-idle=1`, and `DatabaseWarmUp` opens that first connection in the background while the app starts. Inserts and updates are batched (`jdbc.batch_size=25`, ordered), and the driver rewrites insert batches into one statement (`reWriteBatchedInserts`) |
 
+Measured on a laptop against a local database, with the image's JVM flags and a CDS archive, 5 runs each (median):
+
+| Build | Spring "Started in" | First `/actuator/health` answered |
+|-------|---------------------|-----------------------------------|
+| `dev` before Phase 8 | 2.4 s | 2.7 s |
+| Phase 8 without AOT | 2.1 s | 2.4 s |
+| Phase 8 with AOT | 1.6 s | 1.8 s |
+
+The local database connects in milliseconds, so the warm-up's gain on Vercel (a TLS connection to the pooler) doesn't show here. Measure on dev after the deploy: `time curl /actuator/health` after 6 minutes idle, against 10.3 s from 1 November.
+
+Things to know:
+
+- **AOT fixes `@Conditional` choices at build time**, using the `prod` profile. Dev and prod must keep the same conditional settings (Flyway off in both, for example). Settings that are only values, such as log levels or URLs, still come from each environment at runtime. Local runs and tests don't use AOT.
+- **JaCoCo now measures `com/tmdc/**` only**, without the classes AOT generates. Otherwise those count as uncovered code.
+
+Not done here, with reasons:
+
+- **F6 native image:** a spike of its own on a separate branch. It needs GraalVM in the image build, and every library has to work without reflection that isn't declared up front.
 ### Phase 3 (already planned) still applies
 
 Structured JSON logs with a request ID, error tracking (Sentry), uptime checks, Hikari and HTTP metrics (`/actuator/metrics` behind auth, or pushed to a backend), and backups with a restore drill. Pool-wait time (`hikaricp.connections.pending`) is the one metric that would have shown section A in production.
