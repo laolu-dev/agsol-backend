@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,9 @@ public interface FarmBoundaryRepository extends JpaRepository<FarmBoundaryFile, 
     boolean existsByFarmId(UUID farmId);
 
     boolean existsByFilePath(String filePath);
+
+    @Query("SELECT b.filePath FROM FarmBoundaryFile b WHERE b.filePath IN :paths")
+    List<String> findExistingFilePaths(@Param("paths") Collection<String> paths);
 
     @Query("SELECT b.filePath FROM FarmBoundaryFile b WHERE b.farm.id = :farmId")
     List<String> findFilePathsByFarmId(@Param("farmId") UUID farmId);

@@ -22,4 +22,12 @@ public class JwtProperties {
      * Example: 24h, 15m, 7d
      */
     private Long expirationTime;
+
+    /** The "iss" claim on issued tokens; tokens without it are refused. */
+    @NotBlank
+    private String issuer = "agsol-backend";
+
+    /** The "aud" claim on issued tokens; tokens without it are refused. */
+    @NotBlank
+    private String audience = "agsol-app";
 }

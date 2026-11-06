@@ -161,7 +161,7 @@ Not done here, with reasons:
 - **E3 page envelope:** it changes the list response shape. Lists already page when `?page=`/`?size=` are sent; making that the default needs the frontend first.
 - **E2 default:** `includeFarms` stays `true` until the frontend sends `false`; then flip the default.
 - **Retiring the multipart upload and `/download` endpoints, and making the bucket private (C8):** these wait on the frontend's move to signed URLs (Phase 2 follow-up).
-- **Unconfirmed-upload cleanup in the cron:** still open. It needs a storage listing per farm folder.
+- **Unconfirmed-upload cleanup in the cron:** done afterwards in `feat/upload-cleanup-jwt` (`AbandonedUploadCleanup`).
 - **E8:** the API already uses the JDK `HttpClient`, which Spring Boot picks when no other client is on the classpath.
 - **Caffeine cache for the auth check:** not added. The check is now one narrow query, and a cache would delay logouts by the cache's lifetime.
 

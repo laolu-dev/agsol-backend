@@ -1,5 +1,6 @@
 package com.tmdc.agsol.controllers;
 
+import com.tmdc.agsol.services.AbandonedUploadCleanup;
 import com.tmdc.agsol.services.OtpService;
 import com.tmdc.agsol.services.VerificationTokenService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ import java.security.MessageDigest;
 public class CronController {
     private final VerificationTokenService verificationTokenService;
     private final OtpService otpService;
+    private final AbandonedUploadCleanup abandonedUploadCleanup;
 
     @Value("${app.cron.secret}")
     private String cronSecret;
@@ -41,6 +43,8 @@ public class CronController {
 
         verificationTokenService.deleteExpiredTokens();
         otpService.deleteExpiredCodes();
+        // Last, so a storage outage doesn't stop the database cleanup
+        abandonedUploadCleanup.deleteAbandonedUploads();
         log.info("Cron cleanup completed");
 
         return ResponseEntity.noContent().build();

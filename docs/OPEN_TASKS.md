@@ -169,7 +169,7 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
 - [ ] **Phase 0 follow-ups on the backend:**
   - Rate-limit by IP at the edge (Vercel Firewall rules on `/api/v1/auth/*`). In-app limits wouldn't hold, since instances scale out and restart. Per-email limits already exist: one code per minute, 5 guesses per code.
   - Sign-up still answers 409 for an existing email, which reveals that the account exists.
-  - JWT: refresh tokens, `iss`/`aud` claims, and upgrading jjwt from 0.11 to 0.12.
+  - JWT refresh tokens. (Done: jjwt upgraded to 0.12, and tokens carry and are checked for `iss` `agsol-backend` and `aud` `agsol-app`. Tokens issued before that deploy are refused, so each user signs in again once.)
 - [x] **Phase 1, correctness** (`feat/phase1-correctness`): emails trimmed and lowercased, token and farm-owner constraints, a login-code index, `@Data` replaced on entities, soft-delete fields unmapped, and SendGrid retries.
 - [ ] **Phase 1 follow-ups:**
   - Once Phase 1 is live in **both** dev and prod, add a migration dropping `farmer.deleted`, `deleted_at` and `deleted_by`. It has to wait because, until then, instances running older code still write those columns.
@@ -193,5 +193,6 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - Once Phase 6 is live in **both** dev and prod, add a migration dropping `otp_code.otp_code`, and remove the plaintext fallback in `OtpService.matches`.
   - Decide whether a deactivated account can come back, and how. Today it can't: login ignores it.
 - [x] **Phase 7, performance** (`feat/phase7-performance`): one token parse and one narrow query per authenticated request, `?includeFarms=false` on login and profile, bulk deletes in the database and storage, and upload checks that read at most a few 64 KB ranges instead of the whole file. Details in `PRODUCTION_REVIEW.md`.
+- [x] **Abandoned uploads** (`feat/upload-cleanup-jwt`): the nightly cron deletes files under `farm-boundaries/` that are over a day old and that no boundary row points to (`app.storage.abandoned-upload-age`, default 24h).
 - [ ] **Phase 7 follow-ups that need the frontend:**
   - Send `?includeFarms=false` on login verify and the profile calls, and load farms from `/api/v1/farms/farmer/{id}?page=0&size=20`. Then default `includeFarms` to `false`, and lists to one page wrapped in a page envelope.

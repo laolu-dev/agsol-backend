@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -73,6 +74,42 @@ class CloudStorageServiceTests {
         server.reset();
         server.expect(requestTo(OBJECT)).andRespond(withStatus(HttpStatus.NOT_FOUND));
         assertThatThrownBy(() -> storage.download("farm-boundaries/f/a.geojson")).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void listingReadsEveryPageAndTellsFoldersFromFiles() {
+        String list = "https://project.supabase.co/storage/v1/object/list/geo_files";
+        StringBuilder fullPage = new StringBuilder("[");
+        for (int i = 0; i < 1000; i++) {
+            fullPage.append(i == 0 ? "" : ",")
+                    .append("{\"name\":\"f").append(i).append("\",\"id\":null}");
+        }
+        fullPage.append("]");
+        server.expect(requestTo(list))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.prefix").value("farm-boundaries"))
+                .andExpect(jsonPath("$.offset").value(0))
+                .andRespond(withSuccess(fullPage.toString(), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(list))
+                .andExpect(jsonPath("$.offset").value(1000))
+                .andRespond(withSuccess("[{\"name\":\"a.kml\",\"id\":\"x\",\"created_at\":\"2026-11-01T10:00:00.000Z\"}]",
+                        MediaType.APPLICATION_JSON));
+
+        List<CloudStorageService.StoredObject> objects = storage.list("farm-boundaries");
+
+        assertThat(objects).hasSize(1001);
+        assertThat(objects.getFirst().isFolder()).isTrue();
+        assertThat(objects.getLast()).isEqualTo(
+                new CloudStorageService.StoredObject("a.kml", Instant.parse("2026-11-01T10:00:00Z")));
+        server.verify();
+    }
+
+    @Test
+    void failedListingIsAStorageError() {
+        server.expect(requestTo("https://project.supabase.co/storage/v1/object/list/geo_files"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> storage.list("farm-boundaries")).isInstanceOf(CloudStorageException.class);
     }
 
     @Test

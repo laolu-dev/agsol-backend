@@ -7,7 +7,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.security.Key;
+import javax.crypto.SecretKey;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
@@ -20,9 +20,11 @@ import java.util.function.Function;
 public class JwtService {
     private static final String ISSUED_AT_MILLIS = "iat_ms";
 
-    private final Key signingKey;
+    private final SecretKey signingKey;
     private final JwtParser jwtParser;
     private final Long jwtExpiration;
+    private final String issuer;
+    private final String audience;
 
     public JwtService(JwtProperties properties) {
         byte[] keyBytes = Base64.getDecoder()
@@ -36,9 +38,15 @@ public class JwtService {
 
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
 
-        this.jwtParser = Jwts.parserBuilder()
-                .setSigningKey(signingKey)
-                .setAllowedClockSkewSeconds(60)
+        this.issuer = properties.getIssuer();
+        this.audience = properties.getAudience();
+        // Tokens from another issuer or meant for another audience are refused, even when
+        // signed with the same key
+        this.jwtParser = Jwts.parser()
+                .verifyWith(signingKey)
+                .clockSkewSeconds(60)
+                .requireIssuer(issuer)
+                .requireAudience(audience)
                 .build();
 
         this.jwtExpiration = properties.getExpirationTime();
@@ -53,13 +61,15 @@ public class JwtService {
         Instant now = Instant.now();
 
         return Jwts.builder()
-                .setSubject(email)
+                .issuer(issuer)
+                .audience().add(audience).and()
+                .subject(email)
                 .claim("uid", userId.toString())
                 // iat only has second precision; logout revocation needs milliseconds
                 .claim(ISSUED_AT_MILLIS, now.toEpochMilli())
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plus(jwtExpiration, ChronoUnit.HOURS)))
-                .signWith(signingKey, SignatureAlgorithm.HS256)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(jwtExpiration, ChronoUnit.HOURS)))
+                .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
 
@@ -135,7 +145,7 @@ public class JwtService {
 
     private Claims extractAllClaims(String token) {
         return jwtParser
-                .parseClaimsJws(token)
-                .getBody();
+                .parseSignedClaims(token)
+                .getPayload();
     }
 }
