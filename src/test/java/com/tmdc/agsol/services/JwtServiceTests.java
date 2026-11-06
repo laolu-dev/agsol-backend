@@ -2,7 +2,6 @@ package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.config.JwtProperties;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 
@@ -29,11 +28,13 @@ class JwtServiceTests {
 
     private static String token(byte[] key, Instant issuedAt, Instant expiresAt) {
         return Jwts.builder()
-                .setSubject("ada@example.com")
+                .issuer("agsol-backend")
+                .audience().add("agsol-app").and()
+                .subject("ada@example.com")
                 .claim("uid", UUID.randomUUID().toString())
-                .setIssuedAt(Date.from(issuedAt))
-                .setExpiration(Date.from(expiresAt))
-                .signWith(Keys.hmacShaKeyFor(key), SignatureAlgorithm.HS256)
+                .issuedAt(Date.from(issuedAt))
+                .expiration(Date.from(expiresAt))
+                .signWith(Keys.hmacShaKeyFor(key), Jwts.SIG.HS256)
                 .compact();
     }
 
@@ -84,6 +85,28 @@ class JwtServiceTests {
         String older = token(KEY, issuedAt, issuedAt.plusSeconds(3600));
 
         assertThat(service(KEY, 1).extractIssuedAt(older)).isEqualTo(issuedAt);
+    }
+
+    @Test
+    void tokensWithoutOurIssuerAndAudienceAreRejected() {
+        Instant now = Instant.now();
+        JwtService jwt = service(KEY, 1);
+        java.util.function.Function<io.jsonwebtoken.JwtBuilder, String> sign = builder -> builder
+                .subject("ada@example.com")
+                .claim("uid", UUID.randomUUID().toString())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(3600)))
+                .signWith(Keys.hmacShaKeyFor(KEY), Jwts.SIG.HS256)
+                .compact();
+
+        // Issued before this check existed
+        assertThat(jwt.isTokenValid(sign.apply(Jwts.builder()))).isFalse();
+        assertThat(jwt.isTokenValid(sign.apply(Jwts.builder()
+                .issuer("someone-else").audience().add("agsol-app").and()))).isFalse();
+        assertThat(jwt.isTokenValid(sign.apply(Jwts.builder()
+                .issuer("agsol-backend").audience().add("another-app").and()))).isFalse();
+        assertThat(jwt.isTokenValid(sign.apply(Jwts.builder()
+                .issuer("agsol-backend").audience().add("agsol-app").and()))).isTrue();
     }
 
     @Test

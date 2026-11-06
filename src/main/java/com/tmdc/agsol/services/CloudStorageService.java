@@ -13,6 +13,8 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import java.util.Map;
 @Service
 public class CloudStorageService {
     private static final int MAX_PATHS_PER_DELETE = 1000;
+    private static final int LIST_PAGE_SIZE = 1000;
 
     private final RestTemplate restTemplateBuilder;
 
@@ -217,6 +220,50 @@ public class CloudStorageService {
             } catch (HttpClientErrorException | HttpServerErrorException e) {
                 log.error("HTTP error during bulk delete: {} - {}", e.getStatusCode(), e.getResponseBodyAsString());
                 throw new CloudStorageException("Failed to delete files: " + e.getMessage());
+            }
+        }
+    }
+
+    /** An entry in a storage folder: a file, or a subfolder (no creation time). */
+    public record StoredObject(String name, Instant createdAt) {
+        public boolean isFolder() {
+            return createdAt == null;
+        }
+    }
+
+    /** Lists a folder's direct entries (names relative to the folder), every page of them. */
+    public List<StoredObject> list(String folder) {
+        String url = String.format("%s/storage/v1/object/list/%s", supabaseUrl, bucket);
+        HttpHeaders headers = createHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        List<StoredObject> objects = new ArrayList<>();
+        for (int offset = 0; ; offset += LIST_PAGE_SIZE) {
+            Map<String, Object> body = Map.of(
+                    "prefix", folder,
+                    "limit", LIST_PAGE_SIZE,
+                    "offset", offset,
+                    "sortBy", Map.of("column", "name", "order", "asc"));
+            List<?> page;
+            try {
+                page = restTemplateBuilder.exchange(url, HttpMethod.POST,
+                        new HttpEntity<>(body, headers), List.class).getBody();
+            } catch (HttpClientErrorException | HttpServerErrorException e) {
+                log.error("HTTP error while listing {}: {} - {}", folder, e.getStatusCode(), e.getResponseBodyAsString());
+                throw new CloudStorageException("Failed to list files: " + e.getMessage());
+            }
+            if (page == null) {
+                return objects;
+            }
+            for (Object entry : page) {
+                Map<?, ?> item = (Map<?, ?>) entry;
+                // Folders have no id and no creation time
+                Object createdAt = item.get("id") == null ? null : item.get("created_at");
+                objects.add(new StoredObject(String.valueOf(item.get("name")),
+                        createdAt == null ? null : Instant.parse(createdAt.toString())));
+            }
+            if (page.size() < LIST_PAGE_SIZE) {
+                return objects;
             }
         }
     }

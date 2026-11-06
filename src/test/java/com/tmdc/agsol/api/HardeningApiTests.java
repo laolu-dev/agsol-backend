@@ -3,7 +3,6 @@ package com.tmdc.agsol.api;
 import com.tmdc.agsol.models.Farm;
 import com.tmdc.agsol.repositories.FarmRepository;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -131,10 +130,12 @@ class HardeningApiTests extends ApiTestSupport {
     void signedTokenWithoutAUserIdIsA401() throws Exception {
         Instant now = Instant.now();
         String token = Jwts.builder()
-                .setSubject("ada@example.com")
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusSeconds(600)))
-                .signWith(Keys.hmacShaKeyFor(TEST_JWT_KEY), SignatureAlgorithm.HS256)
+                .issuer("agsol-backend")
+                .audience().add("agsol-app").and()
+                .subject("ada@example.com")
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(600)))
+                .signWith(Keys.hmacShaKeyFor(TEST_JWT_KEY), Jwts.SIG.HS256)
                 .compact();
 
         mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + token))
