@@ -156,6 +156,16 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.13</version>
+                <!-- Measure our own code only, not the classes Spring AOT generates at build time -->
+                <configuration>
+                    <includes>
+                        <include>com/tmdc/**</include>
+                    </includes>
+                    <excludes>
+                        <exclude>**/*__*.class</exclude>
+                        <exclude>**/*$$SpringCGLIB$$*.class</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
@@ -211,6 +221,25 @@
                         </exclude>
                     </excludes>
                 </configuration>
+                <executions>
+                    <!-- Precomputes the bean definitions at build time, so deployed instances
+                         skip that work at startup. Used only when the app runs with
+                         -Dspring.aot.enabled=true (Dockerfile.vercel); local runs and tests
+                         don't use it. Conditions are fixed here, with the prod profile, so dev
+                         and prod must keep the same conditional settings (both run without
+                         Flyway, for example). -->
+                    <execution>
+                        <id>process-aot</id>
+                        <goals>
+                            <goal>process-aot</goal>
+                        </goals>
+                        <configuration>
+                            <profiles>
+                                <profile>prod</profile>
+                            </profiles>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

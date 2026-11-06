@@ -153,9 +153,10 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - **A cold request end to end:** 10.3 s, down from 17–28 s, with some earlier requests hanging past 60 s.
   - **Warm requests:** about 0.65 s.
 - [ ] If 10 s cold starts are still too slow for users, the options, from least to most effort:
-  - **Hikari:** connect at startup, so the first request doesn't open the TLS connection to the database itself.
+  - ~~**Hikari:** connect at startup~~ and ~~**Spring AOT processing**~~: done in Phase 8.
+  - [ ] Measure again on dev after Phase 8 deploys, the same way as on 1 November.
   - **An uptime check every few minutes** keeps one instance warm most of the time (doubles as monitoring; see Phase 3).
-  - **Spring AOT processing:** saves roughly another second of startup.
+  - **A GraalVM native image** (Phase 8's F6, not started): starts in well under a second, but needs a spike of its own.
   - **Host with an always-on instance** (Railway, Render, Fly.io), which removes cold starts at a small monthly cost.
 
 ## 4. Hardening plan (from the initial review)
@@ -193,6 +194,7 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - Once Phase 6 is live in **both** dev and prod, add a migration dropping `otp_code.otp_code`, and remove the plaintext fallback in `OtpService.matches`.
   - Decide whether a deactivated account can come back, and how. Today it can't: login ignores it.
 - [x] **Phase 7, performance** (`feat/phase7-performance`): one token parse and one narrow query per authenticated request, `?includeFarms=false` on login and profile, bulk deletes in the database and storage, and upload checks that read at most a few 64 KB ranges instead of the whole file. Details in `PRODUCTION_REVIEW.md`.
+- [x] **Phase 8, cold start** (`feat/phase8-startup`): Spring AOT, virtual threads, a database connection opened during startup and kept while warm, and batched inserts and updates. Details in `PRODUCTION_REVIEW.md`.
 - [x] **Abandoned uploads** (`feat/upload-cleanup-jwt`): the nightly cron deletes files under `farm-boundaries/` that are over a day old and that no boundary row points to (`app.storage.abandoned-upload-age`, default 24h).
 - [ ] **Phase 7 follow-ups that need the frontend:**
   - Send `?includeFarms=false` on login verify and the profile calls, and load farms from `/api/v1/farms/farmer/{id}?page=0&size=20`. Then default `includeFarms` to `false`, and lists to one page wrapped in a page envelope.
