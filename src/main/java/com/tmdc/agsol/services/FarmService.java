@@ -9,9 +9,9 @@ import com.tmdc.agsol.exception.UnauthorizedException;
 import com.tmdc.agsol.exception.ValidationException;
 import com.tmdc.agsol.events.StoredFilesDeleted;
 import com.tmdc.agsol.models.Farm;
-import com.tmdc.agsol.models.FarmBoundaryFile;
 import com.tmdc.agsol.models.Farmer;
 import com.tmdc.agsol.repositories.FarmerRepository;
+import com.tmdc.agsol.repositories.FarmBoundaryRepository;
 import com.tmdc.agsol.repositories.FarmRepository;
 import com.tmdc.agsol.requests.CreateFarmRequest;
 import com.tmdc.agsol.requests.UpdateFarmRequest;
@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -32,6 +33,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FarmService {
     private final FarmRepository farmRepository;
+    private final FarmBoundaryRepository boundaryRepository;
     private final FarmerRepository userRepository;
     private final AppHelper helper;
     private final ApplicationEventPublisher eventPublisher;
@@ -97,13 +99,14 @@ public class FarmService {
     // database connection is released (storage calls can be slow)
     public void deleteFarm(UUID farmId, UUID farmerId) {
         List<String> storedFiles = transaction.execute(status -> {
-            Farm farm = getOwnedFarm(farmId, farmerId);
+            // Locked, so a boundary being recorded concurrently can't break the delete
+            Farm farm = requireOwner(farmRepository.findByIdForUpdate(farmId), farmerId);
 
-            List<String> paths = farm.getFiles().stream()
-                    .map(FarmBoundaryFile::getFilePath)
-                    .toList();
+            // A few statements, rather than loading every file row and deleting each
+            List<String> paths = boundaryRepository.findFilePathsByFarmId(farmId);
+            boundaryRepository.deleteAllByFarmId(farmId);
+            farmRepository.deleteFarmById(farmId);
 
-            farmRepository.delete(farm);
             log.info("Farm '{}' deleted by farmer: {}", farm.getFarmName(), farmerId);
             return paths;
         });
@@ -135,8 +138,11 @@ public class FarmService {
 
     /** A farm that doesn't exist is 404; one that belongs to another farmer is 403. */
     private Farm getOwnedFarm(UUID farmId, UUID farmerId) {
-        Farm farm = farmRepository.findById(farmId)
-                .orElseThrow(() -> new NotFoundException("Farm not found"));
+        return requireOwner(farmRepository.findById(farmId), farmerId);
+    }
+
+    private static Farm requireOwner(Optional<Farm> found, UUID farmerId) {
+        Farm farm = found.orElseThrow(() -> new NotFoundException("Farm not found"));
 
         if (!farm.getFarmer().getId().equals(farmerId)) {
             throw new ForbiddenException("You don't have permission to access this farm");

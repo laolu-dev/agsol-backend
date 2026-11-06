@@ -100,4 +100,31 @@ class FarmQueryApiTests extends ApiTestSupport {
         mvc.perform(get(url).param("size", "500").header("Authorization", ada.bearer()))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void profileWithoutFarmsSkipsLoadingThem() throws Exception {
+        addFarmsWithFiles(3);
+
+        mvc.perform(get("/api/v1/auth/profile/{id}", ada.id()).header("Authorization", ada.bearer()))
+                .andExpect(jsonPath("$.data.farms.length()").value(3));
+        mvc.perform(get("/api/v1/auth/profile/{id}", ada.id()).param("includeFarms", "false")
+                        .header("Authorization", ada.bearer()))
+                .andExpect(jsonPath("$.data.email").value("ada@example.com"))
+                .andExpect(jsonPath("$.data.farms").doesNotExist());
+
+        long withFarms = statementsFor("/api/v1/auth/profile/" + ada.id());
+        long withoutFarms = statementsFor("/api/v1/auth/profile/" + ada.id() + "?includeFarms=false");
+        assertThat(withoutFarms).isLessThan(withFarms);
+    }
+
+    @Test
+    void authenticatedRequestReadsOnlyTheFarmerAuthColumns() throws Exception {
+        Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        stats.clear();
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", ada.bearer())).andExpect(status().isOk());
+
+        // One query for the auth check, and no Farmer entity loaded for it
+        assertThat(stats.getPrepareStatementCount()).isEqualTo(1);
+        assertThat(stats.getEntityLoadCount()).isZero();
+    }
 }

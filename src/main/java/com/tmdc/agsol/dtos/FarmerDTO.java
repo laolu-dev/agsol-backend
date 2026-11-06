@@ -1,5 +1,6 @@
 package com.tmdc.agsol.dtos;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.tmdc.agsol.enums.AccountStatus;
 
 import java.time.Instant;
@@ -16,6 +17,8 @@ public record FarmerDTO(
         Boolean accountEnabled,
         String imageUrl,
         Instant createdAt,
+        // Left out when the request asks for includeFarms=false
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         List<FarmDTO> farms
 ) {
 

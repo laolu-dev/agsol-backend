@@ -145,13 +145,25 @@ Not changed, with reasons:
 - Rotating `JWT_SECRET_KEY` now also invalidates pending login codes (5 minutes at most).
 - Once Phase 6 runs in both dev and prod, a later migration drops `otp_code.otp_code` and the plaintext fallback in `OtpService.matches`.
 
-### Phase 7: performance and payload (P1)
+### Phase 7: performance and payload (P1) (done, `feat/phase7-performance`)
 
-- E1 parse the JWT once. E4 auth lookup selects only the columns it needs (+ optional 30 s Caffeine cache).
-- E2 slim `FarmerDTO` (behind `?include=farms` during the frontend migration). E3 default paging with a page envelope.
-- E6 bulk deletes and `ON DELETE CASCADE` (`V11`). E7 bulk storage delete. E8 JDK `HttpClient` with streaming.
-- C6/C7/E9: validate uploads with `HEAD` + ranged reads, never the whole file. Then retire the multipart upload and `/download` byte endpoints (C8: return no public URL; the frontend uses `download-url`), and make the bucket private.
-- Add the unconfirmed-upload cleanup to the cron (from OPEN_TASKS).
+| Fixed | How |
+|-------|-----|
+| E1 token parsed 5 times | `JwtService.parseAccessToken`: one parse and signature check per request |
+| E4 full farmer row per request | `FarmerRepository.findAuthStateById` selects the 4 columns the filter checks; no entity is loaded |
+| E2 login and profile load every farm | `?includeFarms=false` on login verify, `GET` and `PUT /profile/{id}` skips them; the default is unchanged |
+| E6 deletes one row at a time | Bulk `DELETE` statements for a farm, an account, and the cron cleanups. Each delete locks the farm or farmer first, so a concurrent insert can't break it |
+| E7 one storage call per file | `CloudStorageService.deleteAll`: one request per 1000 paths |
+| C6, C7, E9 confirm reads 50 MB | `readRange` reads the first 64 KB, which also gives the file size. A zip's file list is read from its end, and nothing is decompressed. Multipart uploads use the same checks (`BoundaryFileContent`) |
+
+Not done here, with reasons:
+
+- **E3 page envelope:** it changes the list response shape. Lists already page when `?page=`/`?size=` are sent; making that the default needs the frontend first.
+- **E2 default:** `includeFarms` stays `true` until the frontend sends `false`; then flip the default.
+- **Retiring the multipart upload and `/download` endpoints, and making the bucket private (C8):** these wait on the frontend's move to signed URLs (Phase 2 follow-up).
+- **Unconfirmed-upload cleanup in the cron:** still open. It needs a storage listing per farm folder.
+- **E8:** the API already uses the JDK `HttpClient`, which Spring Boot picks when no other client is on the classpath.
+- **Caffeine cache for the auth check:** not added. The check is now one narrow query, and a cache would delay logouts by the cache's lifetime.
 
 ### Phase 8: cold start and footprint
 

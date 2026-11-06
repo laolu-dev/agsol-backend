@@ -24,8 +24,10 @@ public interface OtpRepository extends JpaRepository<OtpCode, UUID> {
     Optional<OtpCode> findLatestByEmailForUpdate(@Param("email") String email);
 
     @Modifying
-    void deleteByEmail(String email);
+    @Query("DELETE FROM OtpCode o WHERE o.email = :email")
+    void deleteByEmail(@Param("email") String email);
 
     @Modifying
-    void deleteByExpiresAtBefore(Instant expiresAt);
+    @Query("DELETE FROM OtpCode o WHERE o.expiresAt < :cutoff")
+    void deleteByExpiresAtBefore(@Param("cutoff") Instant cutoff);
 }

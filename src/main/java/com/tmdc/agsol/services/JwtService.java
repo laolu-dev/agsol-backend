@@ -63,6 +63,23 @@ public class JwtService {
                 .compact();
     }
 
+    /** What the auth filter needs from a token. */
+    public record AccessToken(UUID userId, String email, Instant issuedAt) {
+    }
+
+    /**
+     * Checks the signature and expiry, and reads the claims, in one parse. Throws
+     * JwtException or IllegalArgumentException for any token that isn't valid.
+     */
+    public AccessToken parseAccessToken(String token) {
+        Claims claims = extractAllClaims(token);
+        // The parser allows 60 s of clock skew; tokens we issued expire exactly on time
+        if (claims.getExpiration() == null || claims.getExpiration().before(new Date())) {
+            throw new ExpiredJwtException(null, claims, "Token has expired");
+        }
+        return new AccessToken(userIdOf(claims), claims.getSubject(), issuedAtOf(claims));
+    }
+
     public boolean isTokenValid(String token) {
         try {
             extractAllClaims(token);
@@ -74,7 +91,11 @@ public class JwtService {
     }
 
     public UUID extractUserId(String token) {
-        String id = extractClaim(token, claims -> claims.get("uid", String.class));
+        return extractClaim(token, JwtService::userIdOf);
+    }
+
+    private static UUID userIdOf(Claims claims) {
+        String id = claims.get("uid", String.class);
         if (id == null) {
             throw new MalformedJwtException("Token has no uid claim");
         }
@@ -86,10 +107,18 @@ public class JwtService {
     }
 
     public Instant extractIssuedAt(String token) {
-        return extractClaim(token, claims -> {
-            Long millis = claims.get(ISSUED_AT_MILLIS, Long.class);
-            return millis != null ? Instant.ofEpochMilli(millis) : claims.getIssuedAt().toInstant();
-        });
+        return extractClaim(token, JwtService::issuedAtOf);
+    }
+
+    private static Instant issuedAtOf(Claims claims) {
+        Long millis = claims.get(ISSUED_AT_MILLIS, Long.class);
+        if (millis != null) {
+            return Instant.ofEpochMilli(millis);
+        }
+        if (claims.getIssuedAt() == null) {
+            throw new MalformedJwtException("Token has no issue time");
+        }
+        return claims.getIssuedAt().toInstant();
     }
 
     public Date extractExpiration(String token) {
