@@ -42,3 +42,8 @@ build/
 
 # macOS
 .DS_Store
+
+### Database backups (personal data) ###
+backups/
+*.dump
+*.dump.age

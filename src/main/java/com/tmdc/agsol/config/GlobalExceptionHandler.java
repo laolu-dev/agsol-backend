@@ -3,6 +3,8 @@ package com.tmdc.agsol.config;
 import com.tmdc.agsol.dtos.ApiResponse;
 import com.tmdc.agsol.enums.ApiStatus;
 import com.tmdc.agsol.exception.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -25,13 +27,17 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+    private final ErrorReporter errorReporter;
+
 
     // Every application exception carries its own status
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ApiResponse<Object>> handleApiException(ApiException ex) {
+    public ResponseEntity<ApiResponse<Object>> handleApiException(ApiException ex, HttpServletRequest request) {
         if (ex.getHttpStatus().is5xxServerError()) {
             log.error("Request failed", ex);
+            errorReporter.report(ex, request.getRequestURI());
             return error(ex.getHttpStatus(), "Something went wrong. Please try again.");
         }
         return error(ex.getHttpStatus(), ex.getMessage());
@@ -96,8 +102,9 @@ public class GlobalExceptionHandler {
 
     // Anything unexpected is a bug: log it, and don't leak its details to the client
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Object>> handleUnexpected(Exception ex) {
+    public ResponseEntity<ApiResponse<Object>> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception", ex);
+        errorReporter.report(ex, request.getRequestURI());
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
     }
 
