@@ -193,9 +193,15 @@ Things to know:
 Not done here, with reasons:
 
 - **F6 native image:** a spike of its own on a separate branch. It needs GraalVM in the image build, and every library has to work without reflection that isn't declared up front.
-### Phase 3 (already planned) still applies
+### Phase 3: monitoring (code done, `feat/phase3-monitoring`)
 
-Structured JSON logs with a request ID, error tracking (Sentry), uptime checks, Hikari and HTTP metrics (`/actuator/metrics` behind auth, or pushed to a backend), and backups with a restore drill. Pool-wait time (`hikaricp.connections.pending`) is the one metric that would have shown section A in production.
+| Planned | Status |
+|---------|--------|
+| JSON logs with a request ID | Done earlier (`feat/phase3-operations`) |
+| Error tracking | `ErrorReporter` sends 500s to Sentry with `requestId` and `path` tags, without personal data, once `SENTRY_DSN` is set. It uses the core SDK only, so there's no auto-configuration at startup |
+| Pool-wait visibility | `SlowRequestLogFilter` logs requests over 1 s with the pool's active, idle and waiting counts. A metrics endpoint was left out: instances scale to zero and each counts only its own requests |
+| Uptime checks | Steps in `OPERATIONS.md`; they need an external monitor account |
+| Backups and a restore drill | `scripts/db-backup.sh` and `scripts/db-restore-drill.sh`, tested against a local database. Where dumps are kept is the owner's decision |
 
 ### How we'll know it worked
 

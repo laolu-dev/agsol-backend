@@ -2,6 +2,7 @@ package com.tmdc.agsol.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tmdc.agsol.config.ErrorReporter;
 import com.tmdc.agsol.services.CloudStorageService;
 import com.tmdc.agsol.services.EmailService;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +60,9 @@ abstract class ApiTestSupport {
 
     @MockitoBean
     protected CloudStorageService storageService;
+
+    @MockitoBean
+    protected ErrorReporter errorReporter;
 
     @BeforeEach
     void cleanDatabase() {

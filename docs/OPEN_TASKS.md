@@ -23,7 +23,7 @@ Prod still runs the old code on Railway (`agsol-backend.up.railway.app`). Its da
 
 **Supabase project `agsol`** (dashboard)
 - [ ] Integrations → Data API: turn off **Automatically expose new tables** (Settings), then **Enable Data API** (Overview). Nothing uses it.
-- [ ] Take a backup before migrating: V7 rewrites the 6 boundary-file paths, and the free plan has no point-in-time recovery. For example `pg_dump` over the session pooler, stored somewhere private.
+- [ ] Take a backup before migrating: V7 rewrites the 6 boundary-file paths, and the free plan has no point-in-time recovery. Use `scripts/db-backup.sh` over the session pooler, and check it with `scripts/db-restore-drill.sh` (see `OPERATIONS.md`).
 
 **GitHub**
 - [ ] Protect `main` (and `dev`): require a pull request and a passing `test` check, and block direct pushes. Docs-only PRs skip CI, so they need the admin bypass to merge.
@@ -181,11 +181,12 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - Once the frontend uses the signed URLs, make the `geo_files` bucket private, and set a 50 MB size limit and the allowed MIME types on it (signed upload URLs don't enforce either).
   - Uploads that get a signed URL but are never confirmed leave a file in storage. Add a cleanup to the daily cron that removes unconfirmed files older than a day.
 - [x] **Phase 3, operations (code)** (`feat/phase3-operations`): request IDs on every log line and response (`X-Request-Id`), JSON logs on deployed instances, email addresses masked in logs, and Dependabot.
-- [ ] **Phase 3, needs your decision or accounts:**
+- [x] **Phase 3, monitoring (code)** (`feat/phase3-monitoring`): 500s are reported to Sentry with the request ID once `SENTRY_DSN` is set, slow requests are logged with the database pool's counts, and `scripts/db-backup.sh` and `scripts/db-restore-drill.sh` take and test backups. How to use them: `OPERATIONS.md`.
+- [ ] **Phase 3, needs your accounts** (steps in `OPERATIONS.md`):
   - **Turn on Dependabot alerts and security updates** under GitHub → Settings → Code security; the config file only schedules version updates.
-  - **Error tracking:** Sentry (free tier) would capture unhandled exceptions with the request ID. It needs a Sentry account and a `SENTRY_DSN` per environment.
-  - **Uptime checks:** an external monitor (e.g. Better Stack or UptimeRobot, both free) on `/actuator/health` for dev and prod. Each check also wakes an instance, so pick an interval with that in mind.
-  - **Backups:** Supabase's free plan has no point-in-time recovery or downloadable daily backups. Options: Supabase Pro, or a scheduled `pg_dump` to private, encrypted storage. A dump holds users' personal data, so where it lives is your call.
+  - **Sentry:** create the project, set `SENTRY_DSN` in both Vercel projects, and add an alert rule.
+  - **Uptime checks:** an external monitor (Better Stack or UptimeRobot) on `/actuator/health` for dev and prod. Every check wakes an instance, so 5 minutes also keeps prod warm.
+  - **Backups:** decide where encrypted dumps live, take the first one, and run the restore drill. Supabase Pro is the alternative (daily backups, and point-in-time recovery as an add-on).
 - [x] **Phase 4, tests** (`feat/phase4-tests`): JaCoCo coverage with a CI gate (85% lines, 65% branches; currently 89% / 70%), unit tests for JWT handling, Supabase Storage calls tested against a mock server, and tests for the cron cleanup, account endpoints and error responses.
 - [x] **Phase 5, concurrency** (`feat/phase5-concurrency`): login no longer needs two connections at once (it could deadlock the pool), emails and storage deletes run after the connection is released, storage calls run outside transactions, row locks stop parallel guesses, double codes and double boundaries, duplicate sign-ups answer 409, and SendGrid and storage calls have timeouts. Details in `PRODUCTION_REVIEW.md`.
 - [ ] **Phase 5 follow-up:** check dev and prod for farms with more than one boundary file (`SELECT farm_id FROM farm_boundary_file GROUP BY farm_id HAVING count(*) > 1`), then add a unique index on `farm_boundary_file(farm_id)`.

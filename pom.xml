@@ -31,6 +31,7 @@
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <jjwt.version>0.12.6</jjwt.version>
+        <sentry.version>8.61.1</sentry.version>
     </properties>
 
     <dependencies>
@@ -69,6 +70,14 @@
             <artifactId>jjwt-jackson</artifactId>
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- Error tracking. The core SDK only, without Sentry's Spring auto-configuration, so it
+             adds nothing to startup; ErrorReporter turns it on when SENTRY_DSN is set. -->
+        <dependency>
+            <groupId>io.sentry</groupId>
+            <artifactId>sentry</artifactId>
+            <version>${sentry.version}</version>
         </dependency>
 
         <!-- Database and Persistence -->
