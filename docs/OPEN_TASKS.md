@@ -2,15 +2,16 @@
 
 Work that is planned but not done yet. Tick items off (or delete them) as they land.
 
-## Status on 16 November 2026
+## Status on 16 November 2026 (rechecked 18 November)
 
-Checked from the repo, both Supabase projects, the Vercel projects and the Flutter app's repo.
+Checked from the repo, both Supabase projects, the Vercel projects and the Flutter app's repo. Items marked "18 November" were rechecked that day.
 
-- [ ] **Prod has no backend running.** `agsol-backend.up.railway.app` answers `404 Application not found`, and the Vercel project `agsol-backend-prod` has never been deployed (`DEPLOYMENT_NOT_FOUND`), because nothing has been released to `main`. If anyone uses the prod app, the release in section 1 is now urgent. Confirm the Railway app was removed on purpose.
-- [ ] **Prod's database refuses the `postgres` password** that the Supabase MCP connection uses (`28P01: password authentication failed`), while the project reports `ACTIVE_HEALTHY`. If the password was changed, update `FLYWAY_PASSWORD_PROD` in GitHub and `DATABASE_PASSWORD` in `agsol-backend-prod` before releasing, or the migration step fails.
+- [ ] **Prod has no backend running.** `agsol-backend.up.railway.app` answers `404 Application not found`, and the Vercel project `agsol-backend-prod` has never been deployed (`DEPLOYMENT_NOT_FOUND`), because nothing has been released to `main`. If anyone uses the prod app, the release in section 1 is now urgent. Confirm the Railway app was removed on purpose. Still the case on 18 November.
+- [ ] **Prod's database refuses the `postgres` password** that the Supabase MCP connection uses (`28P01: password authentication failed`), while the project reports `ACTIVE_HEALTHY`. If the password was changed, update `FLYWAY_PASSWORD_PROD` in GitHub and `DATABASE_PASSWORD` in `agsol-backend-prod` before releasing, or the migration step fails. Still failing on 18 November.
+- [ ] **Two prod variables are missing** (18 November): `FRONTEND_BASE_URL` and `CORS_ALLOWED_ORIGINS` aren't set on `agsol-backend-prod`. Neither has a default, so the app can't start there without them. Details in section 1.
 - [ ] **Dev cold starts got slower.** After Phase 8, a cold request took 22.4 s (after #10, on 1 November: 10.3 s). The logs show the JVM up 1.8 s after the request arrived and Spring ready 4.3 s after that, so about 16 s are spent after startup. Find where; the database warm-up thread and the first health check are the first suspects. Warm requests are fine: 0.5–1.0 s.
-- [ ] **Open PR #19** (Phase 3 monitoring: Sentry, slow-request logs, backup scripts) passes CI and is waiting for review.
-- [ ] **Local checkout:** it's on `feat/phase3-monitoring` and holds an untracked `docs/BACKEND_API.md`. Commit or remove it.
+- [x] ~~**Open PR #19**~~ Merged on 16 November, and deployed to dev.
+- [ ] **Local checkout:** on 18 November the merged branches were deleted (only `dev` and `main` remain) and the checkout moved to `dev`. It still holds an untracked `docs/BACKEND_API.md`; commit or remove it.
 - [ ] **Not verified:** a real login on dev, to check the 6-digit code email arrives and works end to end.
 
 ## 1. Prod setup and release
@@ -111,7 +112,7 @@ This doesn't use redirect-based `oauth2Login`, server sessions or a client secre
   - issuer: `accounts.google.com` or `https://accounts.google.com` (Google uses both)
   - audience: one of `GOOGLE_CLIENT_IDS`
   - `email_verified` must be true
-- [ ] Add migration V7: a nullable `farmer.google_sub` column, with a unique index. Identify Google accounts by `sub`, not email, since email addresses can change.
+- [ ] Add a migration (the next free number; V1–V9 are taken): a nullable `farmer.google_sub` column, with a unique index. Identify Google accounts by `sub`, not email, since email addresses can change.
 - [ ] Login logic:
   - known `sub`: log the farmer in
   - unknown `sub` with a matching email: link the account, and activate the farmer if they were pending verification
