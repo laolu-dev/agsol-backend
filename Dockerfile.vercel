@@ -44,7 +44,7 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:T
 RUN SPRING_PROFILES_ACTIVE=prod \
     DATABASE_URL=jdbc:postgresql://localhost:5432/cds DATABASE_USERNAME=cds DATABASE_PASSWORD=cds \
     SUPABASE_STORAGE_URL=http://localhost SUPABASE_SERVICE_KEY=cds SUPABASE_STORAGE_BUCKET=cds \
-    JWT_SECRET_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= CRON_SECRET=cds SENDGRID_API_KEY=cds \
+    JWT_SECRET_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= CRON_SECRET=cds RESEND_API_KEY=cds \
     EMAIL_FROM=cds@example.com EMAIL_REPLY_TO=cds@example.com \
     FRONTEND_BASE_URL=http://localhost BACKEND_BASE_URL=http://localhost CORS_ALLOWED_ORIGINS=http://localhost \
     java -Dspring.aot.enabled=true -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar
