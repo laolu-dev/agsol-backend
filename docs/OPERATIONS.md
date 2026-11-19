@@ -19,7 +19,7 @@ Slow request: POST /api/v1/auth/login/otp/verify took 2350 ms, status 200; datab
 - **Search for it:** look for `Slow request` in the Vercel logs.
 - **Reading the pool counts:**
   - `waiting` above 0: requests were queueing for a database connection. Each instance has 3 (`DATABASE_POOL_SIZE`). If this shows up often, look for a slow query or a call that holds a connection while waiting on email or storage, before raising the pool size. Supabase's pooler limits the total across all instances.
-  - `waiting` at 0 on a slow request: the time went elsewhere, usually a cold start, SendGrid or Supabase Storage.
+  - `waiting` at 0 on a slow request: the time went elsewhere, usually a cold start, Resend or Supabase Storage.
 - **Cold starts:** the first request on a new instance is often slow, and that's expected.
 
 There's no metrics endpoint on purpose. Instances scale to zero and each keeps its own numbers, so pulling metrics from one instance would show almost nothing.

@@ -32,7 +32,7 @@ Requirements: JDK 21 and a local PostgreSQL with an `agsol` database.
 ```
 
 - The `local` profile is the default. It applies Flyway migrations at startup.
-- Copy `.env.example` to `.env` and fill in the secrets (`DATABASE_PASSWORD`, `JWT_SECRET_KEY`, `SUPABASE_SERVICE_KEY`, `SENDGRID_API_KEY`). The `local` profile reads `.env` automatically. Non-secret defaults live in `src/main/resources/application-local.properties`.
+- Copy `.env.example` to `.env` and fill in the secrets (`DATABASE_PASSWORD`, `JWT_SECRET_KEY`, `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY`). The `local` profile reads `.env` automatically. Non-secret defaults live in `src/main/resources/application-local.properties`.
 - Never commit secrets. ggshield pre-commit and pre-push hooks catch them; install with `ggshield install --mode global` and `ggshield install --mode global -t pre-push`.
 - Don't put dev or prod database credentials in your `.env`. If you do, the local app will run against that database.
 

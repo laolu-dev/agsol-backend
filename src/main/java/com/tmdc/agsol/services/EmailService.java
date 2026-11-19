@@ -1,35 +1,39 @@
 package com.tmdc.agsol.services;
 
 import com.tmdc.agsol.config.LogMasking;
-import com.sendgrid.Method;
-import com.sendgrid.Request;
-import com.sendgrid.Response;
-import com.sendgrid.SendGrid;
-import com.sendgrid.helpers.mail.Mail;
-import com.sendgrid.helpers.mail.objects.Content;
-import com.sendgrid.helpers.mail.objects.Email;
 import lombok.extern.slf4j.Slf4j;
-import jakarta.annotation.PostConstruct;
-import com.sendgrid.Client;
-import org.apache.http.client.config.RequestConfig;
-import org.apache.http.impl.client.HttpClients;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
+/** Sends email through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email). */
 @Slf4j
 @Service
 public class EmailService {
-    private final TemplateEngine templateEngine;
     private static final int MAX_SEND_ATTEMPTS = 3;
 
-    private SendGrid sendGrid;
+    private final TemplateEngine templateEngine;
+    private final RestTemplate restTemplate;
 
-    @Value("${sendgrid.api.key}")
-    private String sendGridApiKey;
+    @Value("${resend.api.key}")
+    private String apiKey;
+
+    @Value("${resend.api.url:https://api.resend.com}")
+    private String apiUrl;
 
     @Value("${app.email.from}")
     private String fromEmail;
@@ -37,21 +41,13 @@ public class EmailService {
     @Value("${app.email.reply-to}")
     private String replyToEmail;
 
-    public EmailService(TemplateEngine templateEngine) {
+    // Sends run on the request thread, so a hung connection must not hold it for long
+    public EmailService(TemplateEngine templateEngine, RestTemplateBuilder restTemplateBuilder) {
         this.templateEngine = templateEngine;
-    }
-
-    // The default SendGrid client has no timeouts, so a hung connection would hold the
-    // request thread indefinitely
-    @PostConstruct
-    void init() {
-        RequestConfig timeouts = RequestConfig.custom()
-                .setConnectTimeout(3_000)
-                .setConnectionRequestTimeout(3_000)
-                .setSocketTimeout(10_000)
+        this.restTemplate = restTemplateBuilder
+                .connectTimeout(Duration.ofSeconds(3))
+                .readTimeout(Duration.ofSeconds(10))
                 .build();
-        this.sendGrid = new SendGrid(sendGridApiKey,
-                new Client(HttpClients.custom().setDefaultRequestConfig(timeouts).build()));
     }
 
     /**
@@ -71,8 +67,7 @@ public class EmailService {
             context.setVariable("userName", userName);
             context.setVariable("confirmationUrl", confirmationUrl);
 
-            String templateName = "email-verification";
-            String htmlBody = templateEngine.process(templateName, context);
+            String htmlBody = templateEngine.process("email-verification", context);
 
             sendEmail(toEmail, "AgSoln - Verify Your Email", htmlBody);
 
@@ -104,8 +99,7 @@ public class EmailService {
             context.setVariable("otpDigits", otpCode.chars().mapToObj(Character::toString).toList());
             context.setVariable("expiryMinutes", 5);
 
-            String templateName = "login-otp";
-            String htmlBody = templateEngine.process(templateName, context);
+            String htmlBody = templateEngine.process("login-otp", context);
 
             sendEmail(toEmail, "AgSoln - Login OTP Code", htmlBody);
 
@@ -116,46 +110,40 @@ public class EmailService {
         }
     }
 
-    /**
-     * Core method to send emails using SendGrid HTTP API
-     */
     private void sendEmail(String toEmail, String subject, String htmlBody) throws IOException {
-        Email from = new Email(fromEmail);
-        Email to = new Email(toEmail);
-        Content content = new Content("text/html", htmlBody);
-        Mail mail = new Mail(from, subject, to, content);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(apiKey);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        // The same key on every attempt, so a retry after a timeout can't send the email twice
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
 
-        // Optional: set reply-to
-        mail.setReplyTo(new Email(replyToEmail));
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(Map.of(
+                "from", fromEmail,
+                "to", List.of(toEmail),
+                "reply_to", replyToEmail,
+                "subject", subject,
+                "html", htmlBody
+        ), headers);
 
-        Request request = new Request();
-
-        request.setMethod(Method.POST);
-        request.setEndpoint("mail/send");
-        request.setBody(mail.build());
-
-        // Rate limits (429) and SendGrid server errors are usually brief, so retry those a
-        // couple of times. Anything else (bad key, bad address) won't succeed on retry.
+        // Rate limits (429) and Resend server errors are usually brief, so retry those a
+        // couple of times. Anything else (bad key, unverified domain, bad address) won't
+        // succeed on retry.
         for (int attempt = 1; ; attempt++) {
-            Response response;
             try {
-                response = sendGrid.api(request);
-            } catch (IOException e) {
-                if (attempt == MAX_SEND_ATTEMPTS) throw e;
-                pauseBeforeRetry(attempt);
-                continue;
-            }
-
-            int status = response.getStatusCode();
-            if (status < 400) {
+                restTemplate.postForEntity(apiUrl + "/emails", request, String.class);
                 return;
+            } catch (ResourceAccessException e) {
+                if (attempt == MAX_SEND_ATTEMPTS) {
+                    throw new IOException("Resend could not be reached", e);
+                }
+            } catch (HttpStatusCodeException e) {
+                int status = e.getStatusCode().value();
+                boolean retryable = status == 429 || status >= 500;
+                if (!retryable || attempt == MAX_SEND_ATTEMPTS) {
+                    throw new IOException("Resend API error: " + status + " - " + e.getResponseBodyAsString());
+                }
+                log.warn("Resend answered {} on attempt {}; retrying", status, attempt);
             }
-
-            boolean retryable = status == 429 || status >= 500;
-            if (!retryable || attempt == MAX_SEND_ATTEMPTS) {
-                throw new IOException("SendGrid API error: " + status + " - " + response.getBody());
-            }
-            log.warn("SendGrid answered {} on attempt {}; retrying", status, attempt);
             pauseBeforeRetry(attempt);
         }
     }
@@ -174,7 +162,7 @@ public class EmailService {
      * Validates OTP code format
      */
     static void validateOtpCode(String otpCode) {
-        // Length follows app.otp.length (4 or 6 today)
+        // Length follows app.otp.length (4 to 6)
         if (otpCode == null || !otpCode.matches("\\d{4,8}")) {
             throw new IllegalArgumentException("OTP code must be 4 to 8 digits");
         }

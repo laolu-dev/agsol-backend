@@ -9,10 +9,17 @@ Checked from the repo, both Supabase projects, the Vercel projects and the Flutt
 - [ ] **Prod has no backend running.** `agsol-backend.up.railway.app` answers `404 Application not found`, and the Vercel project `agsol-backend-prod` has never been deployed (`DEPLOYMENT_NOT_FOUND`), because nothing has been released to `main`. If anyone uses the prod app, the release in section 1 is now urgent. Confirm the Railway app was removed on purpose. Still the case on 18 November.
 - [ ] **Prod's database refuses the `postgres` password** that the Supabase MCP connection uses (`28P01: password authentication failed`), while the project reports `ACTIVE_HEALTHY`. If the password was changed, update `FLYWAY_PASSWORD_PROD` in GitHub and `DATABASE_PASSWORD` in `agsol-backend-prod` before releasing, or the migration step fails. Still failing on 18 November.
 - [ ] **Two prod variables are missing** (18 November): `FRONTEND_BASE_URL` and `CORS_ALLOWED_ORIGINS` aren't set on `agsol-backend-prod`. Neither has a default, so the app can't start there without them. Details in section 1.
+- [ ] **Email moves from SendGrid to Resend** (19 November). SendGrid ran out of credits (`401 Maximum credits exceeded`), so dev sent no verification emails or login codes. The backend now sends through Resend's API. Until the steps below are done, neither environment sends email:
+  - In Resend, add and verify the sending domain (the DNS records Resend lists under Domains). Without a verified domain Resend only sends to the account owner's own address, from `onboarding@resend.dev`.
+  - Create an API key with **Sending access**, one per environment (Resend → API Keys).
+  - On `agsol-backend-dev` and `agsol-backend-prod`, add `RESEND_API_KEY`, set `EMAIL_FROM` to an address on the verified domain (e.g. `AgSoln <no-reply@agsoln.app>`), then remove `SENDGRID_API_KEY`. The app won't start without `RESEND_API_KEY`, so add it before this change deploys, or redeploy after adding it.
+  - Then test sign-up and login on dev.
+  - **Backend follow-up:** sign-up and the login-code request still answer success when the email fails; the failure is only logged.
+  - **Workaround for testing before then:** a verification link can be built from the token in `verification_tokens`: `{BACKEND_BASE_URL}/auth/confirm-email?token=…`. Login codes are stored as hashes, so they can't be read back.
 - [ ] **Dev cold starts got slower.** After Phase 8, a cold request took 22.4 s (after #10, on 1 November: 10.3 s). The logs show the JVM up 1.8 s after the request arrived and Spring ready 4.3 s after that, so about 16 s are spent after startup. Find where; the database warm-up thread and the first health check are the first suspects. Warm requests are fine: 0.5–1.0 s.
 - [x] ~~**Open PR #19**~~ Merged on 16 November, and deployed to dev.
 - [ ] **Local checkout:** on 18 November the merged branches were deleted (only `dev` and `main` remain) and the checkout moved to `dev`. It still holds an untracked `docs/BACKEND_API.md`; commit or remove it.
-- [ ] **Not verified:** a real login on dev, to check the 6-digit code email arrives and works end to end.
+- [ ] **Not verified:** a real login on dev, to check the 6-digit code email arrives and works end to end. On 19 November a login worked with a code set by hand in dev's database, so everything except the email itself works. Waiting on the Resend setup above.
 
 ## 1. Prod setup and release
 
@@ -30,7 +37,8 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
   - `CORS_ALLOWED_ORIGINS`: the prod frontend's origin (comma-separated if there are several).
 - [ ] Decide `OTP_LENGTH`. Leave it unset (6 digits) if the Flutter app accepts 6-digit codes by release day; otherwise set `4` until it does.
 - [ ] Check `BACKEND_BASE_URL` is the prod API address ending in `/api/v1`, since confirmation links are built from it.
-- [ ] Check `EMAIL_FROM` is an address on a domain verified in SendGrid (e.g. `no-reply@agsoln.app`). The current value was copied from an old `.env`.
+- [ ] Add `RESEND_API_KEY` (prod's own key) and remove `SENDGRID_API_KEY`.
+- [ ] Check `EMAIL_FROM` is an address on a domain verified in Resend (e.g. `AgSoln <no-reply@agsoln.app>`). The current value was copied from an old `.env`.
 - [ ] Check `JWT_SECRET_KEY` and `CRON_SECRET` are newly generated, not dev's values and not any key that was ever committed.
 
 **Supabase project `agsol`** (dashboard)
