@@ -1,5 +1,7 @@
 # AgSol API
 
+> **Shelved on 12 December 2026.** What's left, and how to pick it up again: [docs/OPEN_TASKS.md](docs/OPEN_TASKS.md).
+
 Spring Boot 3.5 / Java 21 backend for AgSol. PostgreSQL and file storage run on Supabase; the API runs as a container on Vercel.
 
 ## Environments
