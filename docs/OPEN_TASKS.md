@@ -8,15 +8,11 @@
 - **Dev:** `agsol-backend-dev.vercel.app` is up, and its database is at migration V9. It holds test data only (1 farmer, 1 farm).
 - **Dev email doesn't work**, so nobody can sign up or log in normally (details below).
 - **Prod has no backend.** The old Railway app answers 404, and the Vercel project `agsol-backend-prod` has never been deployed (`DEPLOYMENT_NOT_FOUND`).
-- **Prod's database still exists** (Supabase project `agsol`, last known at V4) and holds the data from the old Railway backend, including 6 boundary files. No backup of it is recorded.
+- **Prod has no database yet.** The Supabase project `agsol` (`ffyujhfxoagnhpdnxzvz`) was called prod, but it was never meant to hold real production data. It won't be backed up or released to (decided 14 December): prod will get a different database.
 - **The Flutter app** is in its own repo, `laolu-dev/agsol`.
 
-## Before leaving it (time-limited)
+## Before leaving it
 
-- [ ] **Back up prod's database and its `geo_files` bucket.** Both Supabase projects are on the Free plan, which [pauses projects after about a week of low activity](https://supabase.com/docs/guides/platform/free-project-pausing). A paused project can be resumed from the dashboard for **90 days**. After that, only its backup file and storage files can be downloaded, and they have to be restored into a new project.
-  - Reset the database password first (next section): the current one is refused.
-  - Then run `scripts/db-backup.sh` and check it with `scripts/db-restore-drill.sh` (see `OPERATIONS.md`).
-  - The script covers the database only. Download the bucket's files separately, from the dashboard.
 - [ ] **Decide what happens to dev.** While deployed, it stays public, and its cleanup job runs nightly at 02:00 UTC. To stop it, pause or delete the Vercel project; the code and settings needed to redeploy are in this repo, apart from the environment variable values.
 - [ ] **Keep the environment variable values somewhere safe** (a password manager) before deleting any Vercel project. They aren't in the repo.
 - [ ] **Revoke keys that aren't needed while shelved:** the old SendGrid key, the Resend key, and the `VERCEL_TOKEN` used by CI. CI needs a new token before it can deploy again.
@@ -25,14 +21,14 @@
 
 Do these in order:
 
-1. [ ] **Resume the Supabase projects** if they're paused, or restore them from the backups if the 90 days have passed. A restored copy is a new project, so update `DATABASE_*`, the Supabase URL and key in Vercel, and the `FLYWAY_*` secrets in GitHub.
+1. [ ] **Resume dev's Supabase project** (`agsol-dev`) if it's paused. The Free plan [pauses projects after about a week of low activity](https://supabase.com/docs/guides/platform/free-project-pausing), and they can be resumed for 90 days. After that, create a new project and let CI migrate it; dev only holds test data. Then update `DATABASE_*` and the Supabase URL and key on `agsol-backend-dev`, and the `FLYWAY_*_DEV` secrets in GitHub.
 2. [ ] **Fix email on dev.** The backend sends through Resend (since #23, 19 November), but Resend refuses every send with `403 … domain is not verified`, because `EMAIL_FROM` uses a domain that isn't verified in the Resend account.
    - In Resend → Domains, add a domain you own, ideally a subdomain such as `mail.<domain>`. Add the DNS records it lists, then wait for **Verified**.
    - On `agsol-backend-dev`, set `EMAIL_FROM` to an address on that domain (e.g. `AgSoln <no-reply@mail.<domain>>`). Set it for the **Production** target: CI deploys dev with `vercel deploy --prod`, so variables set only for Preview or Development are ignored.
    - Redeploy dev (rerun the `deploy` job); a running deployment doesn't pick up changed variables.
    - Quick test without a domain: with `EMAIL_FROM` set to `onboarding@resend.dev`, Resend delivers only to the Resend account owner's own address.
 3. [ ] **Check sign-up and login on dev with real emails.** Never done end to end. Login works apart from the email: it was tested on 19 November with a code set by hand.
-4. [ ] **Fix prod's database password.** `postgres` is refused (`28P01: password authentication failed`), and has been since 16 November. Reset it in Supabase, then update `FLYWAY_PASSWORD_PROD` in GitHub and `DATABASE_PASSWORD` on `agsol-backend-prod`. Until then the release's migration step may fail.
+4. [ ] **Set up prod's new database:** section 1.
 5. [ ] **Find why cold starts got slower.** On 16 November a cold request on dev took 22.4 s, against 10.3 s on 1 November. The JVM was up after 1.8 s and Spring was ready 4.3 s later, so about 16 s went somewhere after startup. First suspects: the database warm-up thread and the first health check. Warm requests take about 0.6 s.
 6. [ ] **Tell users when an email fails.** Sign-up and the login-code request answer success even if the email couldn't be sent; the failure is only logged.
 7. [ ] **Release to prod:** section 1.
@@ -46,15 +42,17 @@ Do these in order:
 
 ## 1. Prod setup and release
 
-Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which is now gone. Its database, the Supabase project `agsol` (`ffyujhfxoagnhpdnxzvz`), is at migration V4. Releasing means merging `dev` into `main`: CI then tests, migrates prod's database to V9, and deploys to the Vercel project `agsol-backend-prod`.
+Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which is now gone. It will start on a new, empty database, not the old Supabase project `agsol`. Releasing means merging `dev` into `main`: CI then tests, creates the schema by applying V1–V9, and deploys to the Vercel project `agsol-backend-prod`.
 
 ### Before the release
 
 **Accounts and plans**
 - [ ] Move Vercel to **Pro**. Hobby is for non-commercial use only.
-- [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod`, `agsol-dev` → `agsol-backend-dev`.
+- [ ] Rename the Supabase project `agsol-dev` → `agsol-backend-dev`.
+- [ ] Delete the old Supabase project `agsol` once nobody needs it.
 
 **Vercel project `agsol-backend-prod`** (Settings → Environment Variables, Production target)
+- [ ] Point `DATABASE_*`, `SUPABASE_STORAGE_URL`, `SUPABASE_SERVICE_KEY` and `SUPABASE_STORAGE_BUCKET` at the new database and storage. Any values already there were for the old project.
 - [ ] Add the two missing variables (last checked 18 November; the app can't start without them):
   - `FRONTEND_BASE_URL`: the prod frontend's address. Confirmation emails redirect there.
   - `CORS_ALLOWED_ORIGINS`: the prod frontend's origin (comma-separated if there are several).
@@ -64,13 +62,15 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
 - [ ] Check `EMAIL_FROM` is an address on a domain verified in Resend (e.g. `AgSoln <no-reply@agsoln.app>`). The current value was copied from an old `.env`.
 - [ ] Check `JWT_SECRET_KEY` and `CRON_SECRET` are newly generated, not dev's values and not any key that was ever committed.
 
-**Supabase project `agsol`** (dashboard)
+**Prod's new database and storage**
+- [ ] Create the database. The steps here assume another Supabase project; a different Postgres host also works, but files still need a Supabase Storage bucket.
+- [ ] Create the storage bucket as **private**, with a 50 MB size limit and the allowed MIME types. Clients download through signed URLs, so it never needs to be public.
 - [ ] Integrations → Data API: turn off **Automatically expose new tables** (Settings), then **Enable Data API** (Overview). Nothing uses it.
-- [ ] Take a backup before migrating: V7 rewrites the 6 boundary-file paths, and the free plan has no point-in-time recovery. Use `scripts/db-backup.sh` over the session pooler, and check it with `scripts/db-restore-drill.sh` (see `OPERATIONS.md`).
+- [ ] Decide how prod is backed up before real users sign up (see `OPERATIONS.md`).
 
 **GitHub**
 - [ ] Protect `main` (and `dev`): require a pull request and a passing `test` check, and block direct pushes. Docs-only PRs skip CI, so they need the admin bypass to merge.
-- [ ] Check the `FLYWAY_URL_PROD`, `FLYWAY_USER_PROD` and `FLYWAY_PASSWORD_PROD` secrets still work. The dev password needed fixing on the first run, so test with `psql` as before.
+- [ ] Set `FLYWAY_URL_PROD`, `FLYWAY_USER_PROD` and `FLYWAY_PASSWORD_PROD` to the new database, and test them with `psql` first. They still point at the old project, so **releasing without changing them would migrate the wrong database**.
 
 **Frontend**
 - [x] Ship the backend-facing changes (6-digit codes, JSON profile updates, logout, direct uploads and signed downloads). All are on the Flutter repo's `main` (checked in its code on 12 December; not tested against prod).
@@ -78,18 +78,18 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
 
 ### Release
 - [ ] Open a PR from `dev` into `main` and merge it once `test` passes.
-- [ ] Watch the `deploy` job: Flyway should apply V5–V9, then Vercel should deploy.
+- [ ] Watch the `deploy` job: Flyway should apply V1–V9, then Vercel should deploy.
 
 ### After the release
 - [ ] Smoke-test prod:
   - `/actuator/health` returns UP, and `x-vercel-id` shows `dub1`
   - a request without a token returns 401
   - a login code arrives by email and works
-  - listing farms works, and an existing boundary file downloads (this checks V7's path repair)
+  - creating a farm works, and a boundary file uploads and downloads
 - [ ] Once V5 has run, enable RLS on Flyway's table from the SQL editor: `ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY;`
 - [ ] Rerun the Supabase advisors on prod; the RLS findings should be gone.
 - [ ] Check Vercel → Settings → Cron Jobs lists `/internal/cron/cleanup` for prod.
-- [ ] Expect users to log in again: Railway's tokens are signed with a different key, so they won't be accepted.
+- [ ] Accounts from the old backend aren't carried over: everyone signs up again.
 
 ### Cutover
 - [x] ~~Once the frontend uses the new API, shut down the Railway deployment.~~ It's already gone (404 since 16 November, and still on 12 December).
@@ -100,7 +100,7 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
 
 Only the backend talks to Supabase, as `postgres`, which bypasses RLS. No client uses the Data API.
 
-- [ ] In both projects' dashboards (Integrations → Data API; prod's is also in section 1), turn off **Automatically expose new tables** (Settings tab), then turn off **Enable Data API** (Overview tab).
+- [ ] In dev's dashboard, and in prod's new project (Integrations → Data API; prod's is also in section 1), turn off **Automatically expose new tables** (Settings tab), then turn off **Enable Data API** (Overview tab).
 - [x] Add `V5__restrict_data_api_access.sql`:
   - enable RLS with no policies on all six tables
   - revoke table, sequence and function grants from `anon`, `authenticated` and `service_role`, along with their default privileges for `postgres`
@@ -212,7 +212,7 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - JWT refresh tokens. (Done: jjwt upgraded to 0.12, and tokens carry and are checked for `iss` `agsol-backend` and `aud` `agsol-app`. Tokens issued before that deploy are refused, so each user signs in again once.)
 - [x] **Phase 1, correctness** (`feat/phase1-correctness`): emails trimmed and lowercased, token and farm-owner constraints, a login-code index, `@Data` replaced on entities, soft-delete fields unmapped, and SendGrid retries.
 - [ ] **Phase 1 follow-ups:**
-  - Once Phase 1 is live in **both** dev and prod, add a migration dropping `farmer.deleted`, `deleted_at` and `deleted_by`. It has to wait because, until then, instances running older code still write those columns.
+  - Add a migration dropping `farmer.deleted`, `deleted_at` and `deleted_by`. It no longer has to wait: dev runs the newer code, and prod will start on an empty database with no older instances writing those columns.
   - Convert timestamp columns to `timestamptz` (they're `timestamp` read as UTC today, which works but is easy to misread).
 - [x] **Phase 2, performance** (`feat/phase2-performance`): batch fetching ends the per-farm queries, search treats `%`/`_` literally, lists can be paged, and files can go straight between the browser and Supabase Storage through signed URLs.
 - [ ] **Phase 2 follow-ups:**
@@ -228,10 +228,10 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - **Backups:** decide where encrypted dumps live, take the first one, and run the restore drill. Supabase Pro is the alternative (daily backups, and point-in-time recovery as an add-on).
 - [x] **Phase 4, tests** (`feat/phase4-tests`): JaCoCo coverage with a CI gate (85% lines, 65% branches; currently 89% / 70%), unit tests for JWT handling, Supabase Storage calls tested against a mock server, and tests for the cron cleanup, account endpoints and error responses.
 - [x] **Phase 5, concurrency** (`feat/phase5-concurrency`): login no longer needs two connections at once (it could deadlock the pool), emails and storage deletes run after the connection is released, storage calls run outside transactions, row locks stop parallel guesses, double codes and double boundaries, duplicate sign-ups answer 409, and SendGrid and storage calls have timeouts. Details in `PRODUCTION_REVIEW.md`.
-- [ ] **Phase 5 follow-up:** check dev and prod for farms with more than one boundary file (`SELECT farm_id FROM farm_boundary_file GROUP BY farm_id HAVING count(*) > 1`), then add a unique index on `farm_boundary_file(farm_id)`. Dev has none (checked 12 December); prod couldn't be checked because of the password error above.
+- [ ] **Phase 5 follow-up:** add a unique index on `farm_boundary_file(farm_id)`. Dev has no farm with more than one boundary file (checked 12 December), and prod will start empty.
 - [x] **Phase 6, correctness** (`feat/phase6-correctness`): login codes stored as HMACs, optimistic locking on farms and farmers, `imageUrl` saved, scanned confirmation links still succeed, bad tokens are 401s, the cookie follows `JWT_EXPIRATION_HOURS`, `OTP_LENGTH` is checked at startup. Details in `PRODUCTION_REVIEW.md`.
 - [ ] **Phase 6 follow-ups:**
-  - Once Phase 6 is live in **both** dev and prod, add a migration dropping `otp_code.otp_code`, and remove the plaintext fallback in `OtpService.matches`.
+  - Add a migration dropping `otp_code.otp_code` (no longer has to wait, for the same reason as Phase 1's), and remove the plaintext fallback in `OtpService.matches`.
   - Decide whether a deactivated account can come back, and how. Today it can't: login ignores it.
 - [x] **Phase 7, performance** (`feat/phase7-performance`): one token parse and one narrow query per authenticated request, `?includeFarms=false` on login and profile, bulk deletes in the database and storage, and upload checks that read at most a few 64 KB ranges instead of the whole file. Details in `PRODUCTION_REVIEW.md`.
 - [x] **Phase 8, cold start** (`feat/phase8-startup`): Spring AOT, virtual threads, a database connection opened during startup and kept while warm, and batched inserts and updates. Details in `PRODUCTION_REVIEW.md`.
