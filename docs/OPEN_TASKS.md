@@ -1,29 +1,51 @@
 # Open tasks
 
-Work that is planned but not done yet. Tick items off (or delete them) as they land.
+**The project was shelved on 12 December 2026.** This file is what's left, for whoever picks it up. Tick items off (or delete them) as they land.
 
-## Status on 16 November 2026 (rechecked 18 November)
+## Where things stand (checked 12 December 2026)
 
-Checked from the repo, both Supabase projects, the Vercel projects and the Flutter app's repo. Items marked "18 November" were rechecked that day.
+- **Code:** everything built so far is on `dev` (`bbda4d2`), and Phases 0–8 of the hardening plan are done. `main` is 22 commits behind and has never been released with this code.
+- **Dev:** `agsol-backend-dev.vercel.app` is up, and its database is at migration V9. It holds test data only (1 farmer, 1 farm).
+- **Dev email doesn't work**, so nobody can sign up or log in normally (details below).
+- **Prod has no backend.** The old Railway app answers 404, and the Vercel project `agsol-backend-prod` has never been deployed (`DEPLOYMENT_NOT_FOUND`).
+- **Prod's database still exists** (Supabase project `agsol`, last known at V4) and holds the data from the old Railway backend, including 6 boundary files. No backup of it is recorded.
+- **The Flutter app** is in its own repo, `laolu-dev/agsol`.
 
-- [ ] **Prod has no backend running.** `agsol-backend.up.railway.app` answers `404 Application not found`, and the Vercel project `agsol-backend-prod` has never been deployed (`DEPLOYMENT_NOT_FOUND`), because nothing has been released to `main`. If anyone uses the prod app, the release in section 1 is now urgent. Confirm the Railway app was removed on purpose. Still the case on 18 November.
-- [ ] **Prod's database refuses the `postgres` password** that the Supabase MCP connection uses (`28P01: password authentication failed`), while the project reports `ACTIVE_HEALTHY`. If the password was changed, update `FLYWAY_PASSWORD_PROD` in GitHub and `DATABASE_PASSWORD` in `agsol-backend-prod` before releasing, or the migration step fails. Still failing on 18 November.
-- [ ] **Two prod variables are missing** (18 November): `FRONTEND_BASE_URL` and `CORS_ALLOWED_ORIGINS` aren't set on `agsol-backend-prod`. Neither has a default, so the app can't start there without them. Details in section 1.
-- [ ] **Email moves from SendGrid to Resend** (19 November). SendGrid ran out of credits (`401 Maximum credits exceeded`), so dev sent no verification emails or login codes. The backend now sends through Resend's API. Until the steps below are done, neither environment sends email:
-  - In Resend, add and verify the sending domain (the DNS records Resend lists under Domains). Without a verified domain Resend only sends to the account owner's own address, from `onboarding@resend.dev`.
-  - Create an API key with **Sending access**, one per environment (Resend → API Keys).
-  - On `agsol-backend-dev` and `agsol-backend-prod`, add `RESEND_API_KEY`, set `EMAIL_FROM` to an address on the verified domain (e.g. `AgSoln <no-reply@agsoln.app>`), then remove `SENDGRID_API_KEY`. The app won't start without `RESEND_API_KEY`, so add it before this change deploys, or redeploy after adding it.
-  - Then test sign-up and login on dev.
-  - **Backend follow-up:** sign-up and the login-code request still answer success when the email fails; the failure is only logged.
-  - **Workaround for testing before then:** a verification link can be built from the token in `verification_tokens`: `{BACKEND_BASE_URL}/auth/confirm-email?token=…`. Login codes are stored as hashes, so they can't be read back.
-- [ ] **Dev cold starts got slower.** After Phase 8, a cold request took 22.4 s (after #10, on 1 November: 10.3 s). The logs show the JVM up 1.8 s after the request arrived and Spring ready 4.3 s after that, so about 16 s are spent after startup. Find where; the database warm-up thread and the first health check are the first suspects. Warm requests are fine: 0.5–1.0 s.
-- [x] ~~**Open PR #19**~~ Merged on 16 November, and deployed to dev.
-- [ ] **Local checkout:** on 18 November the merged branches were deleted (only `dev` and `main` remain) and the checkout moved to `dev`. It still holds an untracked `docs/BACKEND_API.md`; commit or remove it.
-- [ ] **Not verified:** a real login on dev, to check the 6-digit code email arrives and works end to end. On 19 November a login worked with a code set by hand in dev's database, so everything except the email itself works. Waiting on the Resend setup above.
+## Before leaving it (time-limited)
+
+- [ ] **Back up prod's database and its `geo_files` bucket.** Both Supabase projects are on the Free plan, which [pauses projects after about a week of low activity](https://supabase.com/docs/guides/platform/free-project-pausing). A paused project can be resumed from the dashboard for **90 days**. After that, only its backup file and storage files can be downloaded, and they have to be restored into a new project.
+  - Reset the database password first (next section): the current one is refused.
+  - Then run `scripts/db-backup.sh` and check it with `scripts/db-restore-drill.sh` (see `OPERATIONS.md`).
+  - The script covers the database only. Download the bucket's files separately, from the dashboard.
+- [ ] **Decide what happens to dev.** While deployed, it stays public, and its cleanup job runs nightly at 02:00 UTC. To stop it, pause or delete the Vercel project; the code and settings needed to redeploy are in this repo, apart from the environment variable values.
+- [ ] **Keep the environment variable values somewhere safe** (a password manager) before deleting any Vercel project. They aren't in the repo.
+- [ ] **Revoke keys that aren't needed while shelved:** the old SendGrid key, the Resend key, and the `VERCEL_TOKEN` used by CI. CI needs a new token before it can deploy again.
+
+## Picking it up again
+
+Do these in order:
+
+1. [ ] **Resume the Supabase projects** if they're paused, or restore them from the backups if the 90 days have passed. A restored copy is a new project, so update `DATABASE_*`, the Supabase URL and key in Vercel, and the `FLYWAY_*` secrets in GitHub.
+2. [ ] **Fix email on dev.** The backend sends through Resend (since #23, 19 November), but Resend refuses every send with `403 … domain is not verified`, because `EMAIL_FROM` uses a domain that isn't verified in the Resend account.
+   - In Resend → Domains, add a domain you own, ideally a subdomain such as `mail.<domain>`. Add the DNS records it lists, then wait for **Verified**.
+   - On `agsol-backend-dev`, set `EMAIL_FROM` to an address on that domain (e.g. `AgSoln <no-reply@mail.<domain>>`). Set it for the **Production** target: CI deploys dev with `vercel deploy --prod`, so variables set only for Preview or Development are ignored.
+   - Redeploy dev (rerun the `deploy` job); a running deployment doesn't pick up changed variables.
+   - Quick test without a domain: with `EMAIL_FROM` set to `onboarding@resend.dev`, Resend delivers only to the Resend account owner's own address.
+3. [ ] **Check sign-up and login on dev with real emails.** Never done end to end. Login works apart from the email: it was tested on 19 November with a code set by hand.
+4. [ ] **Fix prod's database password.** `postgres` is refused (`28P01: password authentication failed`), and has been since 16 November. Reset it in Supabase, then update `FLYWAY_PASSWORD_PROD` in GitHub and `DATABASE_PASSWORD` on `agsol-backend-prod`. Until then the release's migration step may fail.
+5. [ ] **Find why cold starts got slower.** On 16 November a cold request on dev took 22.4 s, against 10.3 s on 1 November. The JVM was up after 1.8 s and Spring was ready 4.3 s later, so about 16 s went somewhere after startup. First suspects: the database warm-up thread and the first health check. Warm requests take about 0.6 s.
+6. [ ] **Tell users when an email fails.** Sign-up and the login-code request answer success even if the email couldn't be sent; the failure is only logged.
+7. [ ] **Release to prod:** section 1.
+
+**Good to know**
+
+- The app won't start without `RESEND_API_KEY`. A deploy with it missing passes CI, then every request answers `500 FUNCTION_INVOCATION_FAILED`.
+- `docs/BACKEND_API.md`, the API reference used for the Flutter work, isn't in the repo. It exists only as an untracked file in the owner's local checkout.
+- The tests need Java 21 and a local PostgreSQL; see the README.
 
 ## 1. Prod setup and release
 
-Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which is now gone (see the status section). Its database, the Supabase project `agsol` (`ffyujhfxoagnhpdnxzvz`), is at migration V4. Releasing means merging `dev` into `main`: CI then tests, migrates prod's database to V9, and deploys to the Vercel project `agsol-backend-prod`.
+Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which is now gone. Its database, the Supabase project `agsol` (`ffyujhfxoagnhpdnxzvz`), is at migration V4. Releasing means merging `dev` into `main`: CI then tests, migrates prod's database to V9, and deploys to the Vercel project `agsol-backend-prod`.
 
 ### Before the release
 
@@ -32,10 +54,10 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
 - [ ] Rename the Supabase projects: `agsol` → `agsol-backend-prod`, `agsol-dev` → `agsol-backend-dev`.
 
 **Vercel project `agsol-backend-prod`** (Settings → Environment Variables, Production target)
-- [ ] Add the two missing variables:
+- [ ] Add the two missing variables (last checked 18 November; the app can't start without them):
   - `FRONTEND_BASE_URL`: the prod frontend's address. Confirmation emails redirect there.
   - `CORS_ALLOWED_ORIGINS`: the prod frontend's origin (comma-separated if there are several).
-- [ ] Decide `OTP_LENGTH`. Leave it unset (6 digits) if the Flutter app accepts 6-digit codes by release day; otherwise set `4` until it does.
+- [ ] Decide `OTP_LENGTH`. Leave it unset (6 digits): the Flutter app accepts 4 to 6 digits since November.
 - [ ] Check `BACKEND_BASE_URL` is the prod API address ending in `/api/v1`, since confirmation links are built from it.
 - [ ] Add `RESEND_API_KEY` (prod's own key) and remove `SENDGRID_API_KEY`.
 - [ ] Check `EMAIL_FROM` is an address on a domain verified in Resend (e.g. `AgSoln <no-reply@agsoln.app>`). The current value was copied from an old `.env`.
@@ -50,7 +72,7 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
 - [ ] Check the `FLYWAY_URL_PROD`, `FLYWAY_USER_PROD` and `FLYWAY_PASSWORD_PROD` secrets still work. The dev password needed fixing on the first run, so test with `psql` as before.
 
 **Frontend**
-- [ ] Ship the backend-facing changes listed under Phase 0 and Phase 2 follow-ups (6-digit codes or `OTP_LENGTH=4`, JSON profile updates, logout path, direct uploads and signed downloads), or confirm the current app works with the old paths that are still served.
+- [x] Ship the backend-facing changes (6-digit codes, JSON profile updates, logout, direct uploads and signed downloads). All are on the Flutter repo's `main` (checked in its code on 12 December; not tested against prod).
 - [ ] Point the prod frontend at the new API address.
 
 ### Release
@@ -69,7 +91,7 @@ Prod used to run the old code on Railway (`agsol-backend.up.railway.app`), which
 - [ ] Expect users to log in again: Railway's tokens are signed with a different key, so they won't be accepted.
 
 ### Cutover
-- [x] ~~Once the frontend uses the new API, shut down the Railway deployment.~~ It's already gone (404 on 16 November); see the status section.
+- [x] ~~Once the frontend uses the new API, shut down the Railway deployment.~~ It's already gone (404 since 16 November, and still on 12 December).
 - [ ] Rotate or retire any JWT signing key that was ever committed (shutting Railway down retires the old ones).
 - [ ] Resolve the old GitGuardian incidents, now that the Gmail app password has been revoked.
 
@@ -82,7 +104,7 @@ Only the backend talks to Supabase, as `postgres`, which bypasses RLS. No client
   - enable RLS with no policies on all six tables
   - revoke table, sequence and function grants from `anon`, `authenticated` and `service_role`, along with their default privileges for `postgres`
   - skip any of those roles that don't exist, so the migration also runs on the local and CI databases
-- [ ] After V5 reaches each project, enable RLS on Flyway's own table once (still off on dev on 16 November), from the SQL editor: `ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY;`. It can't go in a migration: Flyway holds that table open on a second connection while migrating, so the `ALTER` waits forever.
+- [ ] After V5 reaches each project, enable RLS on Flyway's own table once (still off on dev on 12 December), from the SQL editor: `ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY;`. It can't go in a migration: Flyway holds that table open on a second connection while migrating, so the `ALTER` waits forever.
 - [x] Add `V6__index_foreign_keys.sql`, indexing `farm(farmer_id)`, `farm_boundary_file(farm_id)` and `verification_tokens(farmer_id)`.
   - Optional: a unique index on `verification_tokens(token)`.
 - [ ] Rerun the advisors on both projects. Afterwards, `has_table_privilege('anon', ...)` should return false for every table.
@@ -174,7 +196,7 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - **Warm requests:** about 0.65 s.
 - [ ] If 10 s cold starts are still too slow for users, the options, from least to most effort:
   - ~~**Hikari:** connect at startup~~ and ~~**Spring AOT processing**~~: done in Phase 8.
-  - [x] Measured again on 16 November, after Phase 8: **22.4 s** cold, slower than before. See the status section; the cause is still to be found.
+  - [x] Measured again on 16 November, after Phase 8: **22.4 s** cold, slower than before. The cause is still to be found; see "Picking it up again".
   - **An uptime check every few minutes** keeps one instance warm most of the time (doubles as monitoring; see Phase 3).
   - **A GraalVM native image** (Phase 8's F6, not started): starts in well under a second, but needs a spike of its own.
   - **Host with an always-on instance** (Railway, Render, Fly.io), which removes cold starts at a small monthly cost.
@@ -182,11 +204,7 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
 ## 4. Hardening plan (from the initial review)
 
 - [x] **Phase 0, security** (`feat/phase0-security`): ownership checks, login-code hardening, logout revocation, file upload/download fixes, request validation, JSON 401/403, and API tests.
-- [ ] **Phase 0 follow-ups that need the frontend:**
-  - Make the code input accept **6 digits**. Until then, set `OTP_LENGTH=4` in Vercel (weaker: about 4 in 10,000 guesses per code instead of 4 in 1,000,000).
-  - Call logout at `/api/v1/auth/logout` (the old `/api/v1/auth/auth/logout` still works). The Flutter app calls neither today, so signing out doesn't revoke the token on the server.
-  - Send `PUT /api/v1/auth/profile/{id}` as a JSON body; it used to bind from query parameters.
-  - The login, resend-code and resend-verification responses no longer say whether the account exists; show their message as-is.
+- [x] **Phase 0 follow-ups that needed the frontend.** Done on the Flutter repo's `main` (checked in its code on 12 December): the code input accepts 4 to 6 digits, sign-out calls `/api/v1/auth/logout`, and profile updates are sent as JSON.
 - [ ] **Phase 0 follow-ups on the backend:**
   - Rate-limit by IP at the edge (Vercel Firewall rules on `/api/v1/auth/*`). In-app limits wouldn't hold, since instances scale out and restart. Per-email limits already exist: one code per minute, 5 guesses per code.
   - Sign-up still answers 409 for an existing email, which reveals that the account exists.
@@ -197,10 +215,9 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - Convert timestamp columns to `timestamptz` (they're `timestamp` read as UTC today, which works but is easy to misread).
 - [x] **Phase 2, performance** (`feat/phase2-performance`): batch fetching ends the per-farm queries, search treats `%`/`_` literally, lists can be paged, and files can go straight between the browser and Supabase Storage through signed URLs.
 - [ ] **Phase 2 follow-ups:**
-  - **Frontend:** upload with `POST …/boundaries/upload-url`, then `PUT` the file to the returned URL, then `POST …/boundaries/confirm`. Download with `GET …/boundaries/{fileId}/download-url`. Vercel rejects requests over 4.5 MB (confirmed on dev: `413 FUNCTION_PAYLOAD_TOO_LARGE`), so the existing multipart upload and byte download only work for small files.
-  - Once the frontend uses the signed URLs, make the `geo_files` bucket private, and set a 50 MB size limit and the allowed MIME types on it (signed upload URLs don't enforce either).
+  - ~~**Frontend:** upload and download through signed URLs.~~ Done on the Flutter repo's `main`: it uses `upload-url`, `confirm` and `download-url`, which avoids Vercel's 4.5 MB request limit.
+  - Now unblocked: make the `geo_files` bucket private, and set a 50 MB size limit and the allowed MIME types on it (signed upload URLs don't enforce either).
   - ~~Uploads that get a signed URL but are never confirmed leave a file in storage.~~ Done in #18: the nightly cron deletes them after a day.
-  - **Frontend status** (Flutter repo, `feat/add-edit-farm` at `21b3403`): it calls `upload-url` and `confirm`, but not `download-url`, so downloads over 4.5 MB still fail on Vercel.
 - [x] **Phase 3, operations (code)** (`feat/phase3-operations`): request IDs on every log line and response (`X-Request-Id`), JSON logs on deployed instances, email addresses masked in logs, and Dependabot.
 - [x] **Phase 3, monitoring (code)** (`feat/phase3-monitoring`): 500s are reported to Sentry with the request ID once `SENTRY_DSN` is set, slow requests are logged with the database pool's counts, and `scripts/db-backup.sh` and `scripts/db-restore-drill.sh` take and test backups. How to use them: `OPERATIONS.md`.
 - [ ] **Phase 3, needs your accounts** (steps in `OPERATIONS.md`):
@@ -210,7 +227,7 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
   - **Backups:** decide where encrypted dumps live, take the first one, and run the restore drill. Supabase Pro is the alternative (daily backups, and point-in-time recovery as an add-on).
 - [x] **Phase 4, tests** (`feat/phase4-tests`): JaCoCo coverage with a CI gate (85% lines, 65% branches; currently 89% / 70%), unit tests for JWT handling, Supabase Storage calls tested against a mock server, and tests for the cron cleanup, account endpoints and error responses.
 - [x] **Phase 5, concurrency** (`feat/phase5-concurrency`): login no longer needs two connections at once (it could deadlock the pool), emails and storage deletes run after the connection is released, storage calls run outside transactions, row locks stop parallel guesses, double codes and double boundaries, duplicate sign-ups answer 409, and SendGrid and storage calls have timeouts. Details in `PRODUCTION_REVIEW.md`.
-- [ ] **Phase 5 follow-up:** check dev and prod for farms with more than one boundary file (`SELECT farm_id FROM farm_boundary_file GROUP BY farm_id HAVING count(*) > 1`), then add a unique index on `farm_boundary_file(farm_id)`. Dev has none (checked 16 November); prod couldn't be checked because of the password error above.
+- [ ] **Phase 5 follow-up:** check dev and prod for farms with more than one boundary file (`SELECT farm_id FROM farm_boundary_file GROUP BY farm_id HAVING count(*) > 1`), then add a unique index on `farm_boundary_file(farm_id)`. Dev has none (checked 12 December); prod couldn't be checked because of the password error above.
 - [x] **Phase 6, correctness** (`feat/phase6-correctness`): login codes stored as HMACs, optimistic locking on farms and farmers, `imageUrl` saved, scanned confirmation links still succeed, bad tokens are 401s, the cookie follows `JWT_EXPIRATION_HOURS`, `OTP_LENGTH` is checked at startup. Details in `PRODUCTION_REVIEW.md`.
 - [ ] **Phase 6 follow-ups:**
   - Once Phase 6 is live in **both** dev and prod, add a migration dropping `otp_code.otp_code`, and remove the plaintext fallback in `OtpService.matches`.
@@ -219,4 +236,5 @@ Vercel stops idle instances quickly, so after a pause the next request starts a 
 - [x] **Phase 8, cold start** (`feat/phase8-startup`): Spring AOT, virtual threads, a database connection opened during startup and kept while warm, and batched inserts and updates. Details in `PRODUCTION_REVIEW.md`.
 - [x] **Abandoned uploads** (`feat/upload-cleanup-jwt`): the nightly cron deletes files under `farm-boundaries/` that are over a day old and that no boundary row points to (`app.storage.abandoned-upload-age`, default 24h).
 - [ ] **Phase 7 follow-ups that need the frontend:**
-  - Not adopted by the Flutter app yet. Send `?includeFarms=false` on login verify and the profile calls, and load farms from `/api/v1/farms/farmer/{id}?page=0&size=20`. Then default `includeFarms` to `false`, and lists to one page wrapped in a page envelope.
+  - **Partly adopted** (12 December): the Flutter app sends `?includeFarms=false` on the profile calls, but not on login verify, and it loads the farm list without paging.
+  - Still to do there: send it on login verify, and load farms from `/api/v1/farms/farmer/{id}?page=0&size=20`. Then, on the backend, default `includeFarms` to `false`, and lists to one page wrapped in a page envelope.
