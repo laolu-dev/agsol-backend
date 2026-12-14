@@ -41,7 +41,7 @@ Do these in order:
 **Good to know**
 
 - The app won't start without `RESEND_API_KEY`. A deploy with it missing passes CI, then every request answers `500 FUNCTION_INVOCATION_FAILED`.
-- `docs/BACKEND_API.md`, the API reference used for the Flutter work, isn't in the repo. It exists only as an untracked file in the owner's local checkout.
+- The API reference for client work is [BACKEND_API.md](BACKEND_API.md).
 - The tests need Java 21 and a local PostgreSQL; see the README.
 
 ## 1. Prod setup and release
