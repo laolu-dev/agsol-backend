@@ -75,7 +75,7 @@ Set these under Settings → Secrets and variables → Actions → **Repository 
 | `FLYWAY_USER_DEV` / `_PROD`                    | `postgres.<project-ref>`                                               |
 | `FLYWAY_PASSWORD_DEV` / `_PROD`                | Supabase database password                                             |
 
-The pooler host differs per project: `agsol-backend-prod` is on `aws-1-eu-west-1` and `agsol-backend-dev` is on `aws-0-eu-west-1`. To check, open the Supabase dashboard and click **Connect**.
+The pooler host differs per project: `agsol-backend-dev` is on `aws-0-eu-west-1`. Prod is getting a new database, so its values will change (see `docs/OPEN_TASKS.md`). To check, open the Supabase dashboard and click **Connect**.
 
 Migrations use the **session** pooler on port 5432, because Flyway needs session-level locks. The app itself uses the **transaction** pooler on port 6543.
 
