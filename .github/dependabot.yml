@@ -1,5 +1,7 @@
 # Weekly dependency update PRs into dev; they go through the normal test -> dev -> main flow.
 # Security updates are raised as soon as an advisory is published, independent of this schedule.
+# Paused while the project is shelved (December 2026): a limit of 0 stops version update PRs.
+# To resume, set maven back to 5 and remove the limit from the other two.
 version: 2
 updates:
   - package-ecosystem: maven
@@ -8,7 +10,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       spring:
         patterns: ["org.springframework*"]
@@ -21,6 +23,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 0
 
   - package-ecosystem: docker
     directory: /
@@ -28,3 +31,4 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 0

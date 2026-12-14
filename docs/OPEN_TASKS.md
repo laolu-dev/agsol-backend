@@ -36,6 +36,7 @@ Do these in order:
 5. [ ] **Find why cold starts got slower.** On 16 November a cold request on dev took 22.4 s, against 10.3 s on 1 November. The JVM was up after 1.8 s and Spring was ready 4.3 s later, so about 16 s went somewhere after startup. First suspects: the database warm-up thread and the first health check. Warm requests take about 0.6 s.
 6. [ ] **Tell users when an email fails.** Sign-up and the login-code request answer success even if the email couldn't be sent; the failure is only logged.
 7. [ ] **Release to prod:** section 1.
+8. [ ] **Turn Dependabot's weekly update PRs back on.** They're paused with `open-pull-requests-limit: 0` in `.github/dependabot.yml`; the comment there says what to restore.
 
 **Good to know**
 
